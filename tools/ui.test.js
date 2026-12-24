@@ -612,6 +612,122 @@ test('another class for a saved unit counts as unsaved work', async () => {
   await page.selectOption('#b-class', 'afv');
   assert.equal(await page.evaluate(() => _builderDirty()), true);
 });
+test('undo reaches two units that were saved from one form', async () => {
+  await openGuards(1);
+  const was = await guards();
+  await page.fill('#b-name', 'Second');
+  await page.click('#b-new-btn');
+  await setTrait('5');
+  await page.evaluate(() => editUnit('custom_1'));
+  await undo();
+  await update();
+  assert.deepEqual(await guards(), was);
+  assert.deepEqual(await page.evaluate(() => state.customUnits.find(u => u.name === 'Second').standTraits[0][1]), 1);
+});
+for (const edited of [false, true]) {
+  test(`a trait picked anew on ${edited ? 'an edited' : 'an unedited'} saved unit still follows undo`, async () => {
+    await openGuards();
+    const was = await guards();
+    if (edited) await page.fill('#b-speed', '7');
+    await setTrait('2');
+    await page.evaluate(() => openTraitPicker('stand'));
+    await pick('Zeal').locator('input').uncheck(); await pick('Zeal').locator('input').check();
+    await page.keyboard.press('Escape');
+    await undo();
+    assert.equal(await page.inputValue('#b-speed'), edited ? '7' : '4');
+    assert.equal(await offered(), false);
+    await update();
+    assert.deepEqual((await guards()).costs, was.costs);
+  });
+}
+test('undoing a trait edit that also takes back another tab\'s version reloads the open unit', async () => {
+  await openGuards();
+  const was = await guards();
+  // As after "use this version": the step below another tab's holds more than the trait
+  await setTrait('2');
+  await page.evaluate(() => { const s = JSON.parse(_undoStack.at(-1).json); s.customUnits[0].speed = 7; const j = JSON.stringify(s); localStorage.setItem('ls_army_builder', j); loadState(); editUnit('custom_1'); });
+  assert.equal(await page.inputValue('#b-speed'), '7');
+  await undo();
+  assert.equal(await page.inputValue('#b-speed'), '4');
+  await update();
+  assert.deepEqual(await guards(), was);
+});
+test('an edited unit gets its own cost back, also after another undo in between', async () => {
+  await openGuards();
+  await page.evaluate(() => resetBuilder());
+  await setTrait('2');
+  await page.evaluate(() => { state.armies[0].name = 'Other'; saveState(); });
+  await undo();
+  await page.evaluate(() => editUnit('custom_1'));
+  await page.fill('#b-speed', '7');
+  await undo();
+  assert.deepEqual([await page.inputValue('#b-speed'), await offered()], ['7', false]);
+  await update();
+  const { speed, costs } = await guards();
+  assert.deepEqual([speed, costs], [7, [3, 1]]);
+});
+test('a faction that comes back with undo is chosen again on an unsaved unit', async () => {
+  const d = data();
+  await open(1200, 900, d);
+  await page.fill('#b-name', 'Newbies');
+  await page.selectOption('#b-faction', 'fac_1');
+  await restore(b => { b.customFactions = []; b.customUnits = []; });
+  await undo();
+  await page.click('#tab-builder');
+  assert.equal(await page.inputValue('#b-faction'), 'fac_1');
+  await restore(b => { b.customFactions = []; b.customUnits = []; });
+  await page.click('#tab-builder');
+  await page.evaluate(() => resetBuilder());
+  await undo();
+  assert.equal(await page.inputValue('#b-faction'), '');   // not on the next unit
+});
+test('a stack keeps its count when a trait edit is undone', async () => {
+  await openUnsaved();
+  await page.evaluate(() => { state.customTraits[0].stackable = true; currentBuilderTraits = [['Zeal', 1]]; calculateBuilder(); });
+  await setTrait('2');
+  await page.evaluate(() => { openTraitPicker('stand'); });
+  await pick('Zeal').getByRole('button', { name: 'More' }).click();
+  await page.keyboard.press('Escape');
+  await undo();
+  assert.deepEqual(await page.evaluate(() => currentBuilderTraits.map(t => [t[0], t[1], traitCount(t)])), [['Zeal', 1, 2]]);
+});
+test('a ticked trait made stackable from inside the picker stays', async () => {
+  await openGuards(1);
+  await page.evaluate(() => { openTraitPicker('stand'); openCustomTraitModal(); editCustomTrait('t1'); });
+  await page.check('#ct-stackable');
+  await page.click('#ct-save-btn');
+  await page.evaluate(() => closeModal('modal-custom-trait'));
+  await pick('Stubborn').locator('input').check();
+  assert.deepEqual(await page.evaluate(() => currentBuilderTraits.map(t => t[0]).sort()), ['Stubborn', 'Zeal']);
+});
+test('a unit whose first save was undone is offered back when another is opened', async () => {
+  await openGuards();
+  await page.evaluate(() => resetBuilder());
+  await page.fill('#b-name', 'Newbies');
+  await update();
+  await undo();
+  await page.evaluate(() => editUnit('custom_1'));
+  assert.equal(await offered(), true);
+  await page.click('[onclick="bringBackUnit()"]');
+  assert.equal(await page.inputValue('#b-name'), 'Newbies');
+});
+test('a description typed after a class change is not lost by bringing the old class back', async () => {
+  await openGuards();
+  await page.selectOption('#b-class', 'afv');
+  await page.fill('#b-description', 'typed later');
+  await page.click('[onclick="bringBackUnit()"]');
+  assert.equal(await page.inputValue('#b-class'), 'inf');
+  assert.equal(await offered(), true);
+  await page.click('[onclick="bringBackUnit()"]');
+  assert.equal(await page.inputValue('#b-description'), 'typed later');
+});
+test('undoing a restore gives an unsaved unit its own costs back, even if the backup had the same', async () => {
+  await openUnsaved();
+  await page.fill('#b-speed', '7');
+  await restore(b => { b.customTraits[0].cost = 3; });
+  await undo();
+  assert.deepEqual(await formCosts(), [3, 4]);
+});
 test('undoing the first save of a unit leaves its form as a new unit', async () => {
   await openGuards();
   await page.evaluate(() => resetBuilder());

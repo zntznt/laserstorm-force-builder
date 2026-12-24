@@ -2000,7 +2000,7 @@ function undoState() {
   const { customUnits, customTraits } = state;
   _DATA_KEYS.forEach(k => { state[k] = saved[k] || []; });
   _migrateState();
-  _syncBuilder(customUnits, customTraits, step.trait);
+  _syncBuilder(customUnits, customTraits, step);
   _saveBackupMeta(Object.assign({}, record, { saves:(record.saves||0)+(undoesRestore ? 0 : 1) }));   // an undo is a change too
   _updateUndoBtn();
   _rerenderCurrentPage();
@@ -3411,7 +3411,7 @@ function doImport(){
     if(payload.kind==="full") {
       const { customUnits, customTraits } = state;
       _atomicImport(()=>importFull(payload.data, payload.exportedAt));
-      _syncBuilder(customUnits, customTraits);
+      _syncBuilder(customUnits, customTraits, null, _undoStack.at(-1));
     }
     else if(payload.kind==="selection") _atomicImport(()=>importSelection(payload.data));
     else _atomicImport(()=>importFaction(payload.data));
@@ -4049,7 +4049,8 @@ function bringBackUnit() {
   const { unit, editing, formId } = _keptUnits.pop();
   // To the far end, so pressing the button again walks through all of them
   // - unless it is only what a class change left of this same unit.
-  const leftover = formId===_formId && _classPart()===_classDefaults;
+  const form = gatherBuilderUnit(_builderClass);
+  const leftover = formId===_formId && _classPart()===_classDefaults && form.name===unit.name && form.description===unit.description;
   if(_builderDirty() && !leftover) _keptUnits.unshift(_keptEntry(n=>`You brought back another unit. Not saved yet: ${n}.`));
   _fillBuilder(Object.assign({}, unit, { name:unit.name==="Unnamed Unit" ? "" : unit.name }));
   setEditMode(state.customUnits.find(u=>u.id===editing) || null);
@@ -4061,6 +4062,7 @@ function bringBackUnit() {
 // After a save: what the same unit left behind along the way is settled, and an
 // older draft of it may come back only as a new unit, never over this version.
 function _builderSaved(id) {
+  delete document.getElementById("b-faction").dataset.gone;
   _builderClean = _builderKey();
   _keptUnits = _keptUnits.filter(k=>k.formId !== _formId);
   _keptUnits.forEach(k=>{ if(k.editing === id) k.editing = null; });
@@ -4068,51 +4070,61 @@ function _builderSaved(id) {
 }
 // The library was replaced under the open form: undo, a restored backup, another tab. Without
 // this, Update Unit would save the replaced version over the one that came back.
-function _syncBuilder(oldUnits, oldTraits, undone) {
-  const clean = !_builderDirty();
-  let exact;   // every entry the undone edit had changed is back as it was
-  // Editing a trait changes the form as well, so taking that back has to do the same
-  const renew = t => {
-    const before = _traitWas.get(t);
-    if(undone && before?.edit===undone) return _likeTrait([...before.was.slice(0,3), ...t.slice(3)], before.was);
-    const was = oldTraits.find(o=>traitNameEq(o.name,t[0])), now = was && state.customTraits.find(n=>n.id===was.id);
-    if(!now || JSON.stringify(was)===JSON.stringify(now)) return t;
-    exact = false;
-    return _likeTrait([now.name, t[1]===(was.cost||0) ? now.cost||0 : t[1], now.description, ...t.slice(3)], t);
+// undone: the step an undo took back. made: the step this change can be undone with.
+function _syncBuilder(oldUnits, oldTraits, undone, made) {
+  const clean = !_builderDirty(), json = JSON.stringify;
+  const pair = id => [oldUnits, state.customUnits].map(l=>l.find(u=>u.id===id));
+  const traitsOf = u => [u.standTraits||[], ...(u.weapons||[]).map(w=>w.traits||[])];
+  // All but the traits. Roles are worked out again on every save.
+  const rest = u => json({ ...u, allowedRoles:0, standTraits:0, weapons:(u.weapons||[]).map(w=>({ ...w, traits:0 })) });
+  // One trait of a unit, as it should be now. was/now: the same list in the library, before and after.
+  const renew = (t, was, now) => {
+    const before = undone && _traitWas.get(t);
+    if(before && before.edit===(undone.trait||undone)) return _likeTrait(t.length>3 ? [...[0,1,2].map(i=>before.was[i]), t[3]] : before.was.slice(), before.was);
+    if(undone?.trait && was && now?.length===was.length) {   // not changed by the user: the library knows
+      const at = was.findIndex(o=>json(o.slice(0,3))===json(t.slice(0,3)));
+      if(at>=0) return _likeTrait([...now[at].slice(0,3), ...t.slice(3)], t);
+    }
+    const o = oldTraits.find(o=>traitNameEq(o.name,t[0])), n = o && state.customTraits.find(n=>n.id===o.id);
+    if(!n || json(o)===json(n)) return t;
+    const next = _likeTrait([n.name, t[1]===(o.cost||0) ? n.cost||0 : t[1], n.description, ...t.slice(3)], t);
+    if(made) _traitWas.set(next, { edit:made, was:_likeTrait(t.slice(), t) });
+    return next;
   };
-  const list = traits => (traits||[]).map(renew);
-  const renewed = u => ({ ...u, standTraits:list(u.standTraits), weapons:(u.weapons||[]).map(w=>({ ...w, traits:list(w.traits) })) });
-  const moved = id => {
-    const key = u => u && JSON.stringify({ ...u, allowedRoles:0 });   // roles are worked out again on every save
-    const was = oldUnits.find(u=>u.id===id), now = key(state.customUnits.find(u=>u.id===id));
-    return now !== key(was && renewed(was));
+  const lists = (u, id) => {
+    const [was, now] = pair(id).map(u=>u && traitsOf(u));
+    return traitsOf(u).map((list,i)=>list.map(t=>renew(t, was?.[i], now?.[i])));
   };
-  exact = true;
-  currentBuilderTraits = list(currentBuilderTraits);
-  const weapons = JSON.stringify(builderWeapons);
-  builderWeapons.forEach(w=>{ w.traits = list(w.traits); });
-  const same = undone && exact;   // only the trait was undone, and the form followed
+  const put = (u, lists) => { u.standTraits = lists[0]; (u.weapons||[]).forEach((w,i)=>{ w.traits = lists[i+1]; }); };
+  // Can unsaved work on this unit go on, without undoing more than the user asked for?
+  const follows = id => {
+    const [was, now] = pair(id);
+    if(!was || !now || rest(was)!==rest(now)) return false;
+    return undone?.trait ? json(traitsOf(was).map(l=>l.length))===json(traitsOf(now).map(l=>l.length))
+      : json(traitsOf(was).map(l=>l.map(t=>renew(t))))===json(traitsOf(now));
+  };
+  _keptUnits.forEach(k=>{
+    put(k.unit, lists(k.unit, k.editing));
+    if(k.editing && !follows(k.editing)) k.editing = null;   // may come back only as a new unit, as after a save
+  });
+  const form = { standTraits:currentBuilderTraits, weapons:builderWeapons }, before = json(builderWeapons);
+  put(form, lists(form, editingUnitId));
+  currentBuilderTraits = form.standTraits;
   document.getElementById("b-traits-display").innerHTML = traitTipHTML(currentBuilderTraits, allStandTraits())||"None";
-  if(JSON.stringify(builderWeapons)!==weapons) renderWeaponRows();   // someone may be typing in one
+  if(json(builderWeapons)!==before) renderWeaponRows();   // someone may be typing in one
   rebuildFactionSelect();
   calculateBuilder();
   if(clean) _builderClean = _builderKey();
-  // An older draft may come back only as a new unit, as after a save
-  _keptUnits.forEach(k=>{
-    exact = true;
-    k.unit.standTraits = list(k.unit.standTraits);
-    (k.unit.weapons||[]).forEach(w=>{ w.traits = list(w.traits); });
-    if(k.editing && !(undone && exact) && moved(k.editing)) k.editing = null;
-  });
-  if(!editingUnitId || same || !moved(editingUnitId)) return;
-  const unit = state.customUnits.find(u=>u.id===editingUnitId);
-  if(unit) {
-    if(!clean) { _keepUnit(n=>`This unit was changed in the library. Not saved: ${n}.`); _keptUnits.at(-1).editing = null; }
-    _fillBuilder(unit);
-    if(document.getElementById("modal-traits").classList.contains("open")) closeTraitModal();   // it shows the old unit's
-    _formId = uid();
-    _builderClean = _builderKey();
-  }
+  if(!editingUnitId) return;
+  const [was, unit] = pair(editingUnitId);
+  if(!unit) { setEditMode(null); _builderClean = ""; return; }   // the form is the only copy now
+  // Without unsaved work the form shows the library's unit, whatever has changed it
+  if(clean ? was && rest(was)===rest(unit) && json(traitsOf(form))===json(traitsOf(unit)) : follows(editingUnitId)) return;
+  if(!clean) { _keepUnit(n=>`This unit was changed in the library. Not saved: ${n}.`); _keptUnits.at(-1).editing = null; }
+  _fillBuilder(unit);
+  if(document.getElementById("modal-traits").classList.contains("open")) closeTraitModal();   // it shows the old unit's
+  _formId = uid();
+  _builderClean = _builderKey();
   setEditMode(unit);
 }
 function resetBuilder() {
@@ -4120,8 +4132,7 @@ function resetBuilder() {
   document.getElementById("b-name").value = "";
   document.getElementById("b-description").value = "";
   document.getElementById("b-class").value = "inf";
-  document.getElementById("b-faction").value = "";
-  builderFactionPrev = "";
+  rebuildFactionSelect("");
   builderMobilityPrev = "";
   builderSelectedRole = "unit";
   currentBuilderTraits = [];
@@ -4369,16 +4380,19 @@ function stepperDecr(key, max) {
   applyTraitsLive();
 }
 
-function openTraitPicker(target, wIdx) {
-  traitPickerTarget = target;
-  traitPickerWeaponIdx = wIdx;
+function _countPicked() {
+  const stand = traitPickerTarget==="stand";
+  const allT = stand ? allStandTraits() : allWeaponTraits();
   traitPickerStepperCounts = {};
-  const allT = target==="stand" ? allStandTraits() : allWeaponTraits();
-  const curT = target==="stand" ? currentBuilderTraits : (builderWeapons[wIdx]?.traits||[]);
-  curT.forEach(t => {
+  (stand ? currentBuilderTraits : builderWeapons[traitPickerWeaponIdx]?.traits||[]).forEach(t => {
     const k = findTraitEntry(allT, t[0])?.[0];
     if(k && traitIsStackable(allT[k])) traitPickerStepperCounts[k] = traitCount(t);
   });
+}
+function openTraitPicker(target, wIdx) {
+  traitPickerTarget = target;
+  traitPickerWeaponIdx = wIdx;
+  _countPicked();
   document.getElementById("trait-modal-title").textContent = target==="stand" ? "Stand Traits" : `Weapon ${wIdx+1} Traits`;
   const searchEl = document.getElementById("trait-picker-search");
   if(searchEl) searchEl.value = "";
@@ -4836,7 +4850,7 @@ function rebuildFactionSelect(selectValue) {
   if(!sel) return;
   // Default to keeping the current selection - rebuilding while a unit is on
   // the builder must not silently reset its faction to "No Faction".
-  if(selectValue === undefined) selectValue = sel.value;
+  if(selectValue === undefined) selectValue = sel.value || sel.dataset.gone || "";
   const builtins = [
     {v:"standard",l:"Standard"},{v:"precursor",l:"Precursor"},
     {v:"soulless",l:"Soulless"},{v:"swarm",l:"Swarm"},{v:"warrior",l:"Warrior"}
@@ -4846,7 +4860,8 @@ function rebuildFactionSelect(selectValue) {
     + (state.customFactions||[]).map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join("")
   ;
   sel.value = selectValue;
-  if(sel.value !== selectValue) sel.value = "";   // selected faction was deleted
+  if(sel.value !== selectValue) { sel.value = ""; sel.dataset.gone = selectValue; }   // deleted: an undo may bring it back
+  else delete sel.dataset.gone;
   builderFactionPrev = sel.value;
 }
 
@@ -5315,6 +5330,7 @@ function saveCustomTrait() {
       // allowedRoles snapshot (requirements may have changed too).
       const touch = t => {
         if(!traitNameEq(t[0],oldName) && !traitNameEq(t[0],name)) return false;
+        if(_traitWas.get(t)?.edit===edit) return true;   // two units saved from one form share it
         _traitWas.set(t, { edit, was:_likeTrait(t.slice(), t) });
         t[0]=name; t[2]=description;
         if(cost!==(saved||0)) t[1]=cost;
@@ -5361,6 +5377,7 @@ function saveCustomTrait() {
   updateReqTraitDropdown();
   document.querySelectorAll("#ct-reqs-container .req-pill").forEach(p=>p.classList.remove("req-pill-on"));
   if(document.getElementById("modal-traits").classList.contains("open")) {
+    _countPicked();   // it may be stackable now
     refreshTraitPickerList();
   }
 }

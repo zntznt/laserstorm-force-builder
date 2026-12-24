@@ -25,6 +25,8 @@ The branches are stacked: each contains the ones above it.
 | 11 | `fix/stale-builder` | Update Unit no longer saves an old version over what undo, a restored backup or another tab put there; corrections to 10 |
 | 12 | `fix/draft-costs` | Corrections to 11 from an independent review; undo gives an unsaved unit its own trait costs back |
 | 13 | `fix/trait-undo` | Corrections to 12 from the next review: undo restores exactly what a trait edit changed on each unit |
+| 14 | `fix/regroup-units` | Free units can join a battle group that already has some of them |
+| 15 | `fix/undo-from-library` | Corrections to 13: the open form takes a saved unit from the library instead of working it out |
 
 **Never merge 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the
@@ -34,10 +36,11 @@ save to the rescue copy.
 Delete, change your mind, type a points target and press Enter twice. (Undo brings
 it back.)
 
-**Never merge 10, 11 or 12 without 13.** On its own, the picker fix in 10 can save a trait
+**Never merge 10, 11, 12, 13 or 14 without 15.** On its own, the picker fix in 10 can save a trait
 cost that was just undone, and its comparison tool can call lists the same that it didn't
 compare. On its own, 11 replaces the open unit even when restoring a backup failed, and 12 can
-give an unsaved unit the wrong trait cost after several undos.
+give an unsaved unit the wrong trait cost after several undos. 13 and 14 can still save
+an undone trait cost, if two units were saved from one form.
 
 The exact steps are in [REVIEW_SEQUENCE.md](REVIEW_SEQUENCE.md).
 
@@ -142,8 +145,11 @@ so the reviewed version wasn't changed for them.
 
 Found later, and small:
 
-- After undoing the first save of a unit, the form holds the only copy but doesn't count
-  as unsaved work, so opening another unit drops it.
+- There is no "move to another battle group". In a free-pick army, removing a unit and
+  adding it elsewhere starts again with one unit and no transport.
+- Reset asks to confirm right after saving, when nothing would be lost.
+- An imported army can hold units in battle groups beyond its number of groups. They count
+  in the points, but aren't shown or printed.
 - If another tab changes the open unit while you type in it, what was typed until then
   is offered back; the next keys go into the new version.
 - A trait's cost changed in another tab doesn't reach an unsaved unit here that has its
