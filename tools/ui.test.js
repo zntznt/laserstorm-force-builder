@@ -170,6 +170,17 @@ test('picking another trait keeps the costs a unit came with', async () => {
   await pick('Frag').locator('input').check();
   assert.deepEqual(await costs(true), { Zeal: [4, null], Pile: [2, 2], Frag: [0, null] });
 });
+test('a name refused for one trait is not held against the next one', async () => {
+  const d = data();
+  d.customTraits = ['Zeal', 'Fury'].map((name, i) => ({ id: 't' + i, name, cost: 1, description: '', type: 'stand', reqs: [] }));
+  await open(1200, 900, d);
+  await page.evaluate(() => { openCustomTraitModal(); editCustomTrait('t0'); });
+  await page.fill('#ct-name', 'Fury');
+  await page.click('#ct-save-btn');
+  assert.equal(await page.isVisible('#ct-name-err'), true);
+  await page.evaluate(() => editCustomTrait('t1'));
+  assert.deepEqual([await page.inputValue('#ct-name'), await page.isVisible('#ct-name-err'), await page.getAttribute('#ct-name', 'aria-invalid')], ['Fury', false, null]);
+});
 test('a trait from a file without a cost can still be edited', async () => {
   await editZeal(undefined);
   assert.equal(await page.inputValue(COST), '0');

@@ -5173,7 +5173,7 @@ function editCustomTrait(id) {
   editingCustomTraitId = id;
   document.getElementById("ct-name").value = t.name;
   document.getElementById("ct-cost").value = t.cost||0;
-  clearFieldErr("ct-cost"); clearFieldErr("ct-stackcap");
+  clearFieldErr("ct-name"); clearFieldErr("ct-cost"); clearFieldErr("ct-stackcap");
   // Traits for both can come from a shared file; the form offers it only for those
   const typeEl = document.getElementById("ct-type");
   if(t.type==="both" && ![...typeEl.options].some(o=>o.value==="both")) typeEl.add(new Option("Stand and Weapon","both"));
