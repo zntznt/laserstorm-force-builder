@@ -328,6 +328,18 @@ through everything.
 - **Clickable elements** are `<button>`s. Where a `div`/`span` has to be one, give
   it `role="button" tabindex="0"`; Enter and Space are handled centrally. If it
   contains other controls, put the role on its name instead of the container.
+- **Accessible by default.** Icons are `aria-hidden`; an icon-only button needs a
+  `title` or `aria-label`. `_linkLabels()` ties each `<label>` to the field beside
+  it, so call it after building form fields. Say results with `_announce()` (or
+  `showToast`/`_dataMsg`, which do). Selected, open and unavailable are exposed as
+  `aria-pressed`, `aria-expanded` and `aria-disabled`, never by colour alone.
+- **Text colours**: `--accent` is for borders; use `--accent-light` for text and
+  `--accent-fill` behind white text. Draw text in a faction's colour with
+  `_ink(color)`, which lightens it for display and never changes the stored value.
+- **Redrawing after an inline edit** goes through `_afterPress()`, or the click
+  that ended the edit is lost.
+- **The builder form** is replaced only by code that calls `_keepUnit()` first when
+  `_builderDirty()`, so an unfinished unit can always be brought back.
 - After any state mutation: call `saveState()`, then re-render the affected
   view.
 
@@ -352,6 +364,11 @@ in a real browser. Point it at Playwright if that isn't installed here:
 ```bash
 PLAYWRIGHT=<path> CHROMIUM=<path> node --test tools/ui.test.js
 ```
+
+`tools/a11y.test.js` measures names, contrast, target sizes, state and
+announcements on every page and dialog, and `tools/first_use.test.js` covers what
+newcomers rely on. Both run the same way. Add new dialogs to the list at the top
+of `a11y.test.js`.
 
 For everything else, the reliable way to confirm a change works is to **drive it in a browser with Playwright**: serve the
 file, seed localStorage, exercise the feature, screenshot, and assert on

@@ -94,7 +94,8 @@ slots, and set how many of each unit you want.
 
 ![A task force with units in its role slots](images/taskforce.png)
 
-Optionally name a **Task Force Commander** and assign a **tactical asset**.
+Every task force needs a **Task Force Commander**; a **tactical asset** is
+optional.
 
 ### Step 4 - Build an army
 
@@ -163,6 +164,8 @@ the class can't take are grayed out.
   (save changes in place) and **Save as New Unit** (branch off a copy). If you
   changed the name, the app asks whether to rename the unit or keep both.
 - **Reset** clears the form to start fresh.
+- If you change the class, open another unit or start a new one before saving, a
+  notice offers to **bring back** what you were working on.
 
 You can re-open any custom unit later with **Edit**, or duplicate one with
 **Clone** (from the [library](#5-the-unit-library) or a faction page).
@@ -356,8 +359,10 @@ exports just that item, bundled with all of its dependencies.
 
 ### Importing
 
-Under **Import Data**, paste a JSON export into the box or use **Upload .json**.
-The app recognizes what it is:
+Import an army, task force or expeditionary force from its own page, with its
+**Import** button. Everything else goes under **Import Data** on the Data page.
+In each place you can **upload** the file or paste its JSON. If a file belongs
+elsewhere, the app names the right page.
 
 > **Warning:** Importing a full backup **replaces your entire collection**. Export
 > your own Full Backup first if you have work you want to keep.
@@ -394,7 +399,8 @@ So: **export a Full Backup regularly.** Open the **Data** tab and click **Full
 Backup**, then keep the downloaded file somewhere safe. To restore it later (or
 on another device), [import](#10-sharing--importing) that file.
 
-Once you've built up some work, the app shows a reminder banner if it's been a
+The Data tab shows when you last made a backup and how much has changed since.
+Once you've built up some work, the app also shows a reminder banner if it's been a
 while since your last backup:
 
 ![The backup reminder banner](images/backup-nudge.png)

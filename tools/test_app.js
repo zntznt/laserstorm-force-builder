@@ -14,7 +14,7 @@ const KEY = 'ls_army_builder', RESCUE = 'ls_army_builder_corrupt';
 // disk.free: characters the browser will still store beyond what is there now.
 function boot(store = {}, disk = { free: Infinity }) {
   const html = [], listeners = {}, byId = {};
-  const el = id => {
+  const el = (id = '') => {
     const classes = new Set(), props = {
       id, style: {}, dataset: {}, value: '', textContent: '', checked: false, options: [], children: [],
       classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
@@ -31,7 +31,7 @@ function boot(store = {}, disk = { free: Infinity }) {
   const byIdGet = id => (byId[id] ??= el(id));
   const app = vm.createContext({
     console, URL, Blob, navigator: {}, location: {}, innerWidth: 1200,
-    setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame() {},
+    setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame() {}, scrollTo() {},
     addEventListener: (type, fn) => { listeners[type] = fn; },
     open: () => ({ document: { write: h => html.push(String(h)), close() {}, open() {} }, focus() {}, print() {}, addEventListener() {} }),
     localStorage: {
@@ -44,7 +44,7 @@ function boot(store = {}, disk = { free: Infinity }) {
       },
       removeItem: k => { if (k in store) disk.free += k.length + store[k].length; delete store[k]; },
     },
-    document: { getElementById: byIdGet, querySelector: () => null, querySelectorAll: () => [],
+    document: { getElementById: byIdGet, querySelector: () => el(), querySelectorAll: () => [],
                 addEventListener() {}, createElement: () => el(), body, activeElement: body, documentElement: el() },
   });
   app.window = app;

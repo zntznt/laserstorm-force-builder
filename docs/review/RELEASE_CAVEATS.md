@@ -12,7 +12,7 @@ The branches are stacked. Review and merge them in this order:
 | 1 | `fix/data-safety` | Import gate, rescue of damaged saves, tab sync |
 | 2 | `fix/save-and-access` | Full storage, backups, keyboard use, dialogs, phone cards |
 | 3 | `fix/import-identity` | Same-named items are no longer swapped on import |
-| 4 | `fix/accessibility` | Names, contrast, touch targets, status messages |
+| 4 | `fix/accessibility` | Names, contrast, touch targets, status messages, unfinished units, file upload on every import |
 
 **Never release 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the
@@ -33,6 +33,23 @@ save to the rescue copy.
 - **Two open tabs** now follow each other. When one saves, the other's undo
   history is cleared.
 - **A damaged save** can be downloaded, but the app can't repair it.
+
+## Left for the owner to decide
+
+These came out of the first-use review. They are design choices, so nothing was
+changed.
+
+- **Back button.** Back leaves the app from anywhere, even with a dialog open.
+  Unfinished work now triggers the browser's own warning, but phones may skip it.
+- **Changing the class** still clears stats, traits and weapons (it can now be
+  taken back). Should weapons and still-valid traits carry over instead?
+- **Importing the same army twice** makes two armies with one name. The app now
+  says so first. Should the second one be renamed?
+- **Copying a backup** to the clipboard counts as backing up, as the guide says.
+  Download is now the main button.
+- **First steps.** Nothing in the app explains unit, task force, army, or links
+  to the guide.
+- **After a reload** the app opens an empty Unit Builder, not the list you were on.
 
 ## Before releasing
 
