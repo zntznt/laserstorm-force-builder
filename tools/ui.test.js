@@ -212,6 +212,97 @@ for (const [what, open_, field, submit, read, kept] of [
   });
 }
 
+// ------------------------------------- the open unit when its data is replaced
+// Undo brought the library back, but the open form kept the undone version, and
+// Update Unit then saved that over it.
+async function openGuards(ownCost = 3) {
+  const d = data();
+  d.customTraits = [{ id: 't1', name: 'Zeal', cost: 1, description: 'x', type: 'both', reqs: [] }];
+  d.customUnits[0] = unit('custom_1', 'Guards', { standTraits: [['Zeal', ownCost, 'x']], weapons: [{ name: '', mode: 'gp', type: 'p', range: 10, shots: 2, impact: 1, traits: [['Zeal', 1, 'x']] }] });
+  await open(1200, 900, d);
+  await page.evaluate(() => editUnit('custom_1'));
+}
+const guards = () => page.evaluate(() => { const u = JSON.parse(localStorage.getItem('ls_army_builder')).customUnits.find(u => u.id === 'custom_1'); return u && { speed: u.speed, costs: [u.standTraits[0][1], u.weapons[0].traits[0][1]], points: calcPoints(u).unitPts }; });
+const setTrait = (cost, name = 'Zeal') => page.evaluate(([cost, name]) => { openCustomTraitModal(); editCustomTrait('t1'); document.getElementById('ct-name').value = name; document.getElementById('ct-cost').value = cost; saveCustomTrait(); closeModal('modal-custom-trait'); }, [cost, name]);
+const undo = () => page.click('#nav-undo-btn');
+const update = () => page.click('#b-save-btn');
+const offered = () => page.isVisible('#builder-kept');
+
+test('saving after undoing a trait change keeps what undo restored', async () => {
+  await openGuards();
+  const was = await guards();
+  await setTrait('2', 'Fervour');
+  assert.equal(await page.evaluate(() => _builderDirty()), false);   // the unit itself wasn't edited
+  assert.notDeepEqual(await guards(), was);
+  await undo();
+  await update();
+  assert.deepEqual(await guards(), was);
+  assert.equal(await page.evaluate(() => currentBuilderTraits[0][0]), 'Zeal');
+  assert.equal(await offered(), false);
+});
+test('undoing Update Unit puts the open form back too', async () => {
+  await openGuards();
+  const was = await guards();
+  await page.fill('#b-speed', '8');
+  await update();
+  assert.equal((await guards()).speed, 8);
+  await undo();
+  assert.equal(await page.inputValue('#b-speed'), '4');
+  await update();
+  assert.deepEqual(await guards(), was);
+});
+test('unsaved work on a unit that undo changed is offered back, and never saved over it', async () => {
+  await openGuards();
+  const was = await guards();
+  await page.fill('#b-speed', '8');
+  await update();
+  await page.fill('#b-speed', '9');
+  await undo();
+  assert.equal(await page.inputValue('#b-speed'), '4');
+  await update();
+  assert.deepEqual(await guards(), was);
+  await page.click('[onclick="bringBackUnit()"]');
+  assert.equal(await page.inputValue('#b-speed'), '9');
+  await update();   // it has a name that is taken
+  assert.equal(await page.isVisible('#b-name-err'), true);
+  assert.deepEqual(await guards(), was);
+});
+test('unsaved work stays in the form when undo changes only a trait, or something else', async () => {
+  await openGuards(1);
+  await page.fill('#b-speed', '8');
+  await setTrait('2');
+  await undo();
+  await page.evaluate(() => { state.armies[0].name = 'Other'; saveState(); });
+  await undo();
+  assert.equal(await page.inputValue('#b-speed'), '8');
+  assert.equal(await offered(), false);
+  await update();
+  const { speed, costs } = await guards();
+  assert.deepEqual([speed, costs], [8, [1, 1]]);
+});
+test('a unit that was never saved gets a trait back at the undone cost', async () => {
+  await openGuards();
+  await page.evaluate(() => resetBuilder());
+  await page.fill('#b-name', 'Newbies');
+  await page.evaluate(() => openTraitPicker('stand'));
+  await pick('Zeal').locator('input').check();
+  await page.keyboard.press('Escape');
+  await setTrait('2');
+  await undo();
+  assert.deepEqual(await page.evaluate(() => currentBuilderTraits.map(t => t.slice(0, 2))), [['Zeal', 1]]);
+  assert.equal(await page.inputValue('#b-name'), 'Newbies');
+});
+test('undoing the first save of a unit leaves its form as a new unit', async () => {
+  await openGuards();
+  await page.evaluate(() => resetBuilder());
+  await page.fill('#b-name', 'Newbies');
+  await update();
+  await undo();
+  assert.equal(await page.isVisible('#b-edit-hint'), false);
+  await update();
+  assert.equal(await page.evaluate(() => state.customUnits.filter(u => u.name === 'Newbies').length), 1);
+});
+
 // -------------------------------------------------------------- phone cards
 for (const width of [320, 361, 375, 390, 414, 640]) {
   test(`every value on a mechanized card is readable at ${width}px`, async () => {

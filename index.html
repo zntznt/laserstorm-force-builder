@@ -1997,8 +1997,10 @@ function undoState() {
   try { saved = _cleanBundle(JSON.parse(prev)); }   // before writing: never store what we can't read
   catch (e) { _updateUndoBtn(); showToast("That change can't be undone."); return; }
   _store(prev);
+  const { customUnits, customTraits } = state;
   _DATA_KEYS.forEach(k => { state[k] = saved[k] || []; });
   _migrateState();
+  _syncBuilder(customUnits, customTraits);
   _saveBackupMeta(Object.assign({}, record, { saves:(record.saves||0)+(undoesRestore ? 0 : 1) }));   // an undo is a change too
   _updateUndoBtn();
   _rerenderCurrentPage();
@@ -4054,6 +4056,39 @@ function _builderSaved(id) {
   _keptUnits.forEach(k=>{ if(k.editing === id) k.editing = null; });
   _showKeptUnit();
 }
+// The library was replaced under the open form, by an undo for example. Without
+// this, Update Unit would save the replaced version over the one that came back.
+function _syncBuilder(oldUnits, oldTraits) {
+  const clean = !_builderDirty();
+  // Editing a trait changes the form as well, so taking that back has to do the same
+  const renew = t => {
+    const was = oldTraits.find(o=>traitNameEq(o.name,t[0])), now = was && state.customTraits.find(n=>n.id===was.id);
+    if(!now || JSON.stringify(was)===JSON.stringify(now)) return t;
+    return [now.name, t[1]===(was.cost||0) ? now.cost||0 : t[1], now.description, ...t.slice(3)];
+  };
+  const renewed = u => ({ ...u, standTraits:(u.standTraits||[]).map(renew), weapons:(u.weapons||[]).map(w=>({ ...w, traits:(w.traits||[]).map(renew) })) });
+  const moved = id => {
+    const key = u => u && JSON.stringify({ ...u, allowedRoles:0 });   // roles are worked out again on every save
+    const was = oldUnits.find(u=>u.id===id), now = key(state.customUnits.find(u=>u.id===id));
+    return now !== key(was) && !(was && now === key(renewed(was)));
+  };
+  ({ standTraits:currentBuilderTraits, weapons:builderWeapons } = renewed({ standTraits:currentBuilderTraits, weapons:builderWeapons }));
+  document.getElementById("b-traits-display").innerHTML = traitTipHTML(currentBuilderTraits, allStandTraits())||"None";
+  renderWeaponRows();
+  calculateBuilder();
+  if(clean) _builderClean = _builderKey();
+  // An older draft may come back only as a new unit, as after a save
+  _keptUnits.forEach(k=>{ if(k.editing && moved(k.editing)) k.editing = null; });
+  if(!editingUnitId || !moved(editingUnitId)) return;
+  const unit = state.customUnits.find(u=>u.id===editingUnitId);
+  if(unit) {
+    if(!clean) { _keepUnit(n=>`This unit was changed in the library. Not saved: ${n}.`); _keptUnits.at(-1).editing = null; }
+    _fillBuilder(unit);
+    _formId++;
+    _builderClean = _builderKey();
+  }
+  setEditMode(unit);
+}
 function resetBuilder() {
   if(_builderDirty()) _keepUnit(n=>`The form was cleared. Not saved: ${n}.`);
   document.getElementById("b-name").value = "";
@@ -5231,6 +5266,7 @@ function saveCustomTrait() {
   const stackCap = (stackable && stackCapRaw >= 2) ? stackCapRaw : null;
   const unitTrait = type !== "weapon" && document.getElementById("ct-unit-trait").checked;
   if(editingCustomTraitId) {
+    const clean = !_builderDirty();
     const idx = state.customTraits.findIndex(t=>t.id===editingCustomTraitId);
     if(idx !== -1) {
       const oldName = state.customTraits[idx].name;
@@ -5252,6 +5288,7 @@ function saveCustomTrait() {
       document.getElementById("b-traits-display").innerHTML = traitTipHTML(currentBuilderTraits, allStandTraits());
       renderWeaponRows();
       calculateBuilder();
+      if(clean) _builderClean = _builderKey();   // the saved unit got the same change
     }
     editingCustomTraitId = null;
     document.getElementById("ct-save-btn").textContent = "Create";
