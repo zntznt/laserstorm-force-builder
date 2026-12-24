@@ -883,6 +883,45 @@ test('a unit can be moved with the keyboard alone, and cancelling changes nothin
   assert.deepEqual((await stacks())[1], [['e3', 4, 'std_apc']]);
   assert.equal(await page.evaluate(() => !!document.activeElement.closest('[data-group="g1"]')), true);   // stays where the user was
 });
+test('a hero does not join a unit of the same kind', async () => {
+  await openFreePick();
+  await page.evaluate(() => { state.armies[0].battleGroups[1].entries.push({ id: 'e4', unitId: 'std_reg_inf', unitType: 'hero', qty: 1 }); saveState(); renderArmyDetail(); });
+  const before = await deployed();
+  await move(1, 'Two');   // on foot, like the hero
+  assert.deepEqual((await stacks())[1], [['e3', 1, 'std_apc'], ['e4', 1, null], ['e2', 2, null]]);
+  assert.equal(await deployed(), before);
+});
+test('a unit another tab removed is not replaced by its neighbour, and Move says so', async () => {
+  await openFreePick();
+  await page.getByRole('button', { name: 'Move', exact: true }).nth(0).click();
+  await page.evaluate(() => { state.armies[0].battleGroups[0].entries.shift(); });
+  await page.locator('#move-list [role=button]', { hasText: 'Three' }).click();
+  assert.deepEqual(await page.evaluate(() => state.armies[0].battleGroups.map(g => g.entries.map(e => e.id))), [['e2'], ['e3'], [], []]);
+  assert.match(await page.textContent('#undo-toast'), /not moved/i);
+});
+test('the second click of a double click never lands on what was under a dialog', async () => {
+  await openFreePick();
+  for (const [open_, row] of [
+    [() => page.getByRole('button', { name: 'Move', exact: true }).nth(0).click(), () => page.locator('#move-list [role=button]').first()],
+    [() => page.evaluate(() => openBGNotesModal('army_1', 'g1')), () => page.locator('#modal-bg-notes .btn-primary, #modal-bg-notes .modal-close').first()],
+  ]) {
+    await open_();
+    const box = await row().boundingBox(), at = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.evaluate(([x, y]) => {
+      window.hits = 0;
+      const b = document.createElement('button');
+      b.id = 'under'; b.onclick = () => { hits++; };
+      b.style.cssText = `position:fixed;left:${x - 20}px;top:${y - 10}px;width:40px;height:20px;z-index:1`;
+      document.querySelector('.page.active').append(b);
+    }, at);
+    await page.mouse.dblclick(...at);
+    assert.equal(await page.locator('.modal-bg.open').count(), 0);
+    assert.equal(await page.evaluate(() => hits), 0);
+    await page.waitForTimeout(600);
+    await page.mouse.click(...at);
+    assert.equal(await page.evaluate(() => { document.getElementById('under').remove(); return hits; }), 1);
+  }
+});
 test('there is no Move without another group, and none to a group another tab removed', async () => {
   await openFreePick();
   await page.getByRole('button', { name: 'Move', exact: true }).nth(0).click();

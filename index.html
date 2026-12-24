@@ -3962,6 +3962,8 @@ function closeModal(id) {
   const [closed] = _dialogs.splice(i, 1);
   _syncDialogs();
   _returnFocus(closed.from);
+  // The second click of a double click would land on whatever was under the dialog
+  addEventListener("click", e=>{ if(e.detail>1) { e.preventDefault(); e.stopPropagation(); } }, { capture:true, once:true });
 }
 // Everything but the top dialog is inert: no clicks, no Tab, no screen reader.
 function _syncDialogs() {
@@ -9895,7 +9897,7 @@ function moveEntry(armyId, fromId, entryId, toId) {
   const army = state.armies.find(a=>a.id===armyId);
   const [from, to] = [fromId, toId].map(id=>army?.battleGroups?.find(b=>b.id===id));
   const at = (from?.entries||[]).findIndex(e=>e.id===entryId);
-  if(!to || at < 0) return;   // another tab changed the army meanwhile
+  if(!to || at < 0) { showToast("Not moved: the army was changed in the meantime."); return; }
   const [e] = from.entries.splice(at, 1), same = _sameEntry(to, e);
   if(same) same.qty = _entryQty(same) + _entryQty(e);
   else (to.entries ||= []).push(e);

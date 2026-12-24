@@ -27,6 +27,7 @@ The branches are stacked: each contains the ones above it.
 | 13 | `fix/trait-undo` | Corrections to 12 from the next review: undo restores exactly what a trait edit changed on each unit |
 | 14 | `fix/regroup-units` | Free units can join a battle group that already has some of them |
 | 15 | `fix/undo-from-library` | Corrections to 13: the open form takes a saved unit from the library instead of working it out |
+| 16 | `feat/move-between-groups` | A Move button takes a unit to another battle group with its quantity and transport |
 
 **Never merge 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the
@@ -145,9 +146,8 @@ so the reviewed version wasn't changed for them.
 
 Found later, and small:
 
-- **Move** (prototype, on this branch only) takes a whole entry to another battle group,
-  with its quantity and transport, and joins a matching entry there. It doesn't move part
-  of a stack: use the stepper and Add Unit for that. To go back, revert this one commit.
+- **Move** takes a whole entry to another battle group. For part of a stack, use the
+  stepper and Add Unit; in a free-pick army the part added that way has no transport.
 - Reset asks to confirm right after saving, when nothing would be lost.
 - An imported army can hold units in battle groups beyond its number of groups. They count
   in the points, but aren't shown or printed.

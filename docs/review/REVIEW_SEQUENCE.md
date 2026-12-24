@@ -1,6 +1,6 @@
 # Review sequence
 
-For the fifteen stacked branches prepared in December 2026. Everything up to step 4
+For the sixteen stacked branches prepared in December 2026. Everything up to step 4
 is local and changes nothing. **Step 5 publishes to users.**
 
 ## 1. Check that nothing has moved
@@ -9,13 +9,14 @@ is local and changes nothing. **Step 5 publishes to users.**
 cd ~/repos/laserstorm-force-builder
 git fetch origin
 git log -1 --format=%h origin/main
-for b in data-safety save-and-access import-identity accessibility accessibility-followup release-readiness browser-compat trait-cost-decimal unreadable-limits final-review stale-builder draft-costs trait-undo regroup-units; do git log -1 --format="%h $b" fix/$b; done
+for b in data-safety save-and-access import-identity accessibility accessibility-followup release-readiness browser-compat trait-cost-decimal unreadable-limits final-review stale-builder draft-costs trait-undo regroup-units undo-from-library; do git log -1 --format="%h $b" fix/$b; done
 ```
 
 Expected: `8d7d3d7`, then `2b72d42`, `c2639cc`, `74053a1`, `a41f5db`, `53aa705`,
 `fda99af`, `c6838ec`, `c8aa84b`, `f2fdf7c`,
 `20f84ba`, `4a11c9a`,
-`02d347a`, `337d3eb`, `3c2b470`. Branch 15 is on top of those. If `main` has moved, stop: the stack has to be brought up to date and tested again first.
+`02d347a`, `337d3eb`, `3c2b470`,
+`8ba3a90`. Branch 16 is on top of those. If `main` has moved, stop: the stack has to be brought up to date and tested again first.
 
 ## 2. Read the changes, in this order
 
@@ -77,13 +78,16 @@ follows an undo, a restored backup and another tab.
 hardest at `_syncBuilder`. After any change there, also run
 `node tools/builder_random.js`: random work in the builder, checked after every step.
 
-**To stop earlier than branch 15,** use that branch and its worktree in steps 3 and 5:
-`browser-compat`, `trait-cost` or `unreadable-limits`. Whatever is above it isn't published.
+**Branch 16, `feat/move-between-groups`,** is the one new feature: `moveEntry` and
+`_sameEntry`. To publish without it, use branch 15.
+
+**To stop earlier than branch 16,** use that branch and its worktree in steps 3 and 5:
+`browser-compat`, `trait-cost`, `unreadable-limits` or `undo-from-library`. Whatever is above it isn't published.
 
 ## 3. Run the tests on the top of the stack
 
 ```bash
-cd ~/repos/laserstorm-force-builder-worktrees/undo-from-library
+cd ~/repos/laserstorm-force-builder-worktrees/move-release
 node --test tools/data_safety.test.js tools/import_identity.test.js tools/release.test.js
 npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install chromium
 node --test --test-concurrency=1 tools/ui.test.js tools/a11y.test.js tools/first_use.test.js
@@ -123,10 +127,10 @@ are read" has to be decided before merging branch 7.
 
 ## 5. Publish: one merge
 
-Merge the **top** branch once. It contains the other fourteen, so users never see a
+Merge the **top** branch once. It contains the other fifteen, so users never see a
 state in between.
 
-1. Push `fix/undo-from-library` and open one pull request from it into `main`.
+1. Push `feat/move-between-groups` and open one pull request from it into `main`.
    Pushing it starts no release and no deployment.
 2. Wait for both jobs of the Tests workflow. It runs for the first time there.
 3. Merge with a merge commit, so that it can be undone in one step. Pages then
