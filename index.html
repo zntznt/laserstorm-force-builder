@@ -53,7 +53,8 @@
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:var(--font-body);background:var(--surface-page);color:var(--text-primary);min-height:100vh}
 a{color:var(--accent)}
-nav{background:var(--surface-nav);border-bottom:2px solid var(--accent);display:flex;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:50}
+header{position:sticky;top:0;z-index:50;background:var(--surface-page)}   /* holds the "not saved" notice too, so it can't scroll away */
+nav{background:var(--surface-nav);border-bottom:2px solid var(--accent);display:flex;align-items:center;flex-wrap:wrap}
 .nav-brand{font-family:var(--font-display);color:var(--accent);font-size:22px;padding:10px 18px;letter-spacing:4px;white-space:nowrap}
 .nav-tabs{display:flex;flex-wrap:nowrap}
 .nav-tab{padding:10px 13px;cursor:pointer;color:var(--text-inactive);background:none;border:0;border-bottom:3px solid transparent;font-family:inherit;font-weight:bold;font-size:12px;text-transform:uppercase;letter-spacing:1px;transition:color .2s,border-color .2s;display:inline-flex;align-items:center;white-space:nowrap;user-select:none}
@@ -63,6 +64,7 @@ nav{background:var(--surface-nav);border-bottom:2px solid var(--accent);display:
 .nav-tab:hover .nav-label,.nav-tab:focus-visible .nav-label,.nav-tab.active .nav-label{max-width:160px;opacity:1;margin-left:6px}
 .page{display:none;padding:20px;max-width:1200px;margin:0 auto}
 .page.active{display:block}
+.page:focus{outline:none}
 .card{background:var(--surface-card);border:1px solid var(--border-subtle);border-radius:8px;padding:16px;margin-bottom:16px}
 .btn{display:inline-block;padding:7px 14px;border:none;border-radius:20px;cursor:pointer;font-family:var(--font-display);font-size:14px;text-transform:uppercase;letter-spacing:1px;transition:all .2s;line-height:1.2}
 .btn-primary{background:var(--accent);color:var(--text-bright)}.btn-primary:hover{background:var(--accent-hover)}.btn-primary:disabled{background:#1e2a3a;color:#3a4a5a;border-color:#1e2a3a;cursor:not-allowed}
@@ -236,7 +238,7 @@ input.input-error,textarea.input-error{border-color:#ef535066!important;outline:
   .mech-link{flex-direction:row;border-width:1px 0}
   .mech-link span{font-size:9px;writing-mode:horizontal-tb;transform:none}
 }
-@media(max-width:360px){.unit-card .stat-row,.mech-half .stat-row{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(max-width:400px){.unit-card .stat-row,.mech-half .stat-row{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
 @media(max-width:640px){
   nav{flex-wrap:nowrap;overflow:hidden}
   .nav-brand{font-size:14px;letter-spacing:1px;padding:7px 10px;flex-shrink:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px}
@@ -419,6 +421,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
   *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
 }
 /* ── Backup reminder banner ───────────────────────────────────────────── */
+html{scroll-padding-top:100px}   /* keep a control focused with Shift+Tab clear of the sticky header */
+html:has(#unsaved-banner[style*="block"]){scroll-padding-top:220px}
+#unsaved-banner{padding-bottom:10px}
 html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of sight behind the nav */
 #backup-nudge,#rescue-banner,#unsaved-banner{display:none;max-width:1200px;margin:14px auto 0;padding:0 20px}
 .backup-nudge-inner{display:flex;align-items:center;gap:12px;background:#1b1407;border:1px solid #ffb74d4d;border-radius:8px;padding:10px 14px}
@@ -439,6 +444,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 </style>
 </head>
 <body>
+<header>
 <nav>
   <div class="nav-brand">LaserStorm Force Builder</div>
   <div class="nav-tabs">
@@ -454,6 +460,19 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
   <a href="https://www.wargamevault.com/product/476399/laserstorm-2nd-edition?affiliate_id=564654" target="_blank" rel="noopener" class="nav-buy-link" style="margin-left:auto;margin-right:12px;padding:5px 13px;background:#007eff;color:#fff;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;text-decoration:none;white-space:nowrap;transition:background .2s" onmouseover="this.style.background='#0066cc'" onmouseout="this.style.background='#007eff'">Buy LaserStorm</a>
 </nav>
 
+<!-- Shown while the browser refuses to store the latest changes -->
+<div id="unsaved-banner" role="alert">
+  <div class="backup-nudge-inner">
+    <i class="fa-solid fa-triangle-exclamation"></i>
+    <span class="backup-nudge-text"><strong>Your latest changes are not saved.</strong> They will be lost if you close this page. <span id="unsaved-text"></span></span>
+    <div class="backup-nudge-actions">
+      <button class="backup-nudge-backup" onclick="doExportFullBackup()"><i class="fa-solid fa-download"></i> Back up now</button>
+      <button class="backup-nudge-dismiss" id="unsaved-use" onclick="confirmBtn(this,useThisVersion)">Use this version</button>
+    </div>
+  </div>
+</div>
+</header>
+
 <!-- Shown while a damaged save that couldn't be opened is set aside -->
 <div id="rescue-banner" role="alert">
   <div class="backup-nudge-inner">
@@ -462,17 +481,6 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
     <div class="backup-nudge-actions">
       <button class="backup-nudge-backup" onclick="downloadRescue()"><i class="fa-solid fa-download"></i> Download copy</button>
       <button class="backup-nudge-dismiss" onclick="confirmBtn(this,discardRescue)">Discard copy</button>
-    </div>
-  </div>
-</div>
-
-<!-- Shown while the browser refuses to store the latest changes -->
-<div id="unsaved-banner" role="alert">
-  <div class="backup-nudge-inner">
-    <i class="fa-solid fa-triangle-exclamation"></i>
-    <span class="backup-nudge-text"><strong>Your latest changes are not saved.</strong> They will be lost if you close this page. Download a backup now. Your browser's storage may be full, or another tab may have saved since.</span>
-    <div class="backup-nudge-actions">
-      <button class="backup-nudge-backup" onclick="doExportFullBackup()"><i class="fa-solid fa-download"></i> Back up now</button>
     </div>
   </div>
 </div>
@@ -490,7 +498,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 </div>
 
 <!-- ===== UNIT BUILDER PAGE ===== -->
-<div id="page-builder" class="page">
+<div id="page-builder" class="page" tabindex="-1">
   <div class="grid-2">
     <div>
       <div class="card">
@@ -557,7 +565,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
       <div class="card">
         <div class="card-title">Calculated Points</div>
         <div id="b-result"></div>
-        <div id="b-edit-hint" style="display:none;font-size:11px;color:#ffb74d;margin-top:10px"></div>
+        <div id="b-edit-hint" role="status" style="display:none;font-size:11px;color:#ffb74d;margin-top:10px"></div>
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
           <button class="btn btn-success" id="b-save-btn" onclick="saveToLibrary()">Save to Library</button>
           <button class="btn btn-secondary" id="b-new-btn" onclick="saveAsNewUnit()" style="display:none">Save as New Unit</button>
@@ -610,7 +618,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 </div>
 
 <!-- ===== LIBRARY PAGE ===== -->
-<div id="page-library" class="page">
+<div id="page-library" class="page" tabindex="-1">
   <div class="card-title">Unit Library
     <div style="display:flex;gap:6px">
       <button class="trait-edit-btn" onclick="showPage('factions')"><i class="fa-solid fa-flag"></i> Factions</button>
@@ -685,7 +693,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 </div>
 
 <!-- ===== FACTIONS PAGE ===== -->
-<div id="page-factions" class="page">
+<div id="page-factions" class="page" tabindex="-1">
   <div id="fac-list-view">
     <div class="card-title">Factions
       <button class="trait-edit-btn" onclick="openFactionModal(false)"><i class="fa-solid fa-plus"></i> New Faction</button>
@@ -698,7 +706,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 </div>
 
 <!-- ===== TASK FORCES PAGE ===== -->
-<div id="page-taskforces" class="page">
+<div id="page-taskforces" class="page" tabindex="-1">
   <div id="tf-list-view">
     <div class="card-title">Task Forces
       <div style="display:flex;gap:6px">
@@ -715,7 +723,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 </div>
 
 <!-- ===== ARMIES PAGE ===== -->
-<div id="page-armies" class="page">
+<div id="page-armies" class="page" tabindex="-1">
   <div id="army-list-view">
     <div class="card-title">Armies
       <div style="display:flex;gap:6px">
@@ -732,7 +740,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 </div>
 
 <!-- ===== EXPEDITIONARY FORCES PAGE ===== -->
-<div id="page-forces" class="page">
+<div id="page-forces" class="page" tabindex="-1">
   <div id="force-list-view">
     <div class="card-title">Expeditionary Forces
       <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -748,7 +756,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 </div>
 
 <!-- ===== DATA (IMPORT / EXPORT) PAGE ===== -->
-<div id="page-data" class="page">
+<div id="page-data" class="page" tabindex="-1">
   <div style="max-width:820px;margin:0 auto">
 
     <!-- OVERVIEW CARD -->
@@ -1862,25 +1870,53 @@ function backupNudgeDismiss() {
   const el = document.getElementById("backup-nudge"); if (el) el.style.display = "none";
 }
 
-// The one place the collection is written. When the browser refuses (storage
-// full), the change stays in memory, a notice stays up, and the next save tries
-// again. Never throws, so callers carry on; _unsavedJSON says whether it worked.
-let _unsavedJSON = null;       // latest state that could not be stored, or null
-let _otherTabSaved = false;    // another tab saved meanwhile: writing now would erase its work
+// The one place the collection is written. It never throws: when the change can't
+// be stored it stays in memory, a notice stays up, and the next save tries again.
+let _unsavedJSON = null;   // latest state that could not be stored, or null
+let _diskJSON = null;      // what this tab last read from or wrote to storage
+// True when storage holds something this tab has never seen: another tab's work,
+// or a damaged save that couldn't be copied. Writing would erase it.
+function _diskIsNewer() {
+  const disk = localStorage.getItem("ls_army_builder");
+  return disk !== null && disk !== _diskJSON;
+}
 function _store(json) {
   _unsavedJSON = json;
-  if (!_otherTabSaved) {
-    try { localStorage.setItem("ls_army_builder", json); _unsavedJSON = null; } catch (e) {}
+  if (!_diskIsNewer()) {
+    try { localStorage.setItem("ls_army_builder", json); _diskJSON = json; _unsavedJSON = null; } catch (e) {}
   }
-  const el = document.getElementById("unsaved-banner");
-  if (el) el.style.display = _unsavedJSON ? "block" : "none";
+  _showUnsavedNotice();
+}
+function _whyUnsaved() {
+  if (_uncopiedRaw !== null) return "damaged";
+  if (_diskIsNewer()) return "tab";
+  return localStorage.getItem(_RESCUE_KEY) ? "damaged" : "full";
+}
+function _showUnsavedNotice() {
+  document.getElementById("unsaved-banner").style.display = _unsavedJSON ? "block" : "none";
+  if (!_unsavedJSON) return;
+  const why = _whyUnsaved();
+  document.getElementById("unsaved-text").textContent = {
+    full: "Your browser's storage is full. Download a backup now. Deleting things you no longer need makes room, and your next change then saves everything.",
+    damaged: "The damaged copy of your earlier data is using the space. Download that copy, then discard it, and your changes will be saved.",
+    tab: "Another tab saved different changes. Only one version can be stored: download a backup of this one, then use it here, or reload the page to get the other tab's."
+  }[why];
+  document.getElementById("unsaved-use").style.display = why === "tab" ? "" : "none";
+}
+// Keep this tab's version. The other one becomes an undo step.
+function useThisVersion() {
+  const other = localStorage.getItem("ls_army_builder");
+  if (_unsavedJSON === null || other === null) return;
+  _diskJSON = other;
+  _store(_unsavedJSON);
+  if (!_unsavedJSON) { _undoStack.push(other); _updateUndoBtn(); }
 }
 
 function saveState() {
   _unitIdCache = null;
   _calcPtsCache = null;
   _slotAssignedMap = null;
-  const prev = _unsavedJSON || localStorage.getItem("ls_army_builder") || _EMPTY_STATE;
+  const prev = _unsavedJSON || _diskJSON || _EMPTY_STATE;
   _undoStack.push(prev);
   if (_undoStack.length > _UNDO_LIMIT) _undoStack.shift();
   _updateUndoBtn();
@@ -1902,6 +1938,7 @@ function undoState() {
   catch (e) { _updateUndoBtn(); showToast("That change can't be undone."); return; }
   _store(prev);
   _DATA_KEYS.forEach(k => { state[k] = saved[k] || []; });
+  _migrateState();
   _updateUndoBtn();
   _rerenderCurrentPage();
   _showUndoToast();
@@ -2004,6 +2041,7 @@ function loadState() {
   _calcPtsCache = null;
   _slotAssignedMap = null;
   const raw = localStorage.getItem("ls_army_builder");
+  _diskJSON = raw;
   if (raw) {
     try {
       const saved = _cleanBundle(JSON.parse(raw));
@@ -2013,8 +2051,10 @@ function loadState() {
       _migrateState();
       if (needsStamp) {
         state.schemaVersion = SCHEMA_VERSION;
-        // Persist stamp directly so old saves are upgraded on disk right away
-        _store(JSON.stringify(state));
+        // Upgrade the save on disk right away. If it doesn't fit, nothing the
+        // user did is at risk, so just leave the old one.
+        const stamped = JSON.stringify(state);
+        try { localStorage.setItem("ls_army_builder", stamped); _diskJSON = stamped; } catch (e2) {}
       }
       // Always run: drop BG entries left dangling by deletions since last save
       pruneOrphanedBGEntries();
@@ -2031,22 +2071,30 @@ function loadState() {
 // key (out of reach of saveState and undo) and a notice stays up until the
 // user discards it. A later corrupt save is appended, never overwriting.
 const _RESCUE_KEY = "ls_army_builder_corrupt";
+let _uncopiedRaw = null;   // a damaged save there was no room to copy; it stays where it is
 function _setAsideCorruptSave(raw) {
   const earlier = localStorage.getItem(_RESCUE_KEY);
   localStorage.removeItem("ls_army_builder");   // first, so a nearly full storage has room for the copy
+  _diskJSON = null;                             // from here on, a save found there is not ours to overwrite
   try { localStorage.setItem(_RESCUE_KEY, earlier ? earlier + "\n\n" + raw : raw); }
-  catch (e) { localStorage.setItem("ls_army_builder", raw); }
+  catch (e) { localStorage.setItem("ls_army_builder", raw); _uncopiedRaw = raw; }
+}
+function _damagedCopy() {
+  return [localStorage.getItem(_RESCUE_KEY), _uncopiedRaw].filter(Boolean).join("\n\n");
 }
 function _showRescueNotice() {
-  const el = document.getElementById("rescue-banner");
-  if (el) el.style.display = localStorage.getItem(_RESCUE_KEY) ? "block" : "none";
+  document.getElementById("rescue-banner").style.display = _damagedCopy() ? "block" : "none";
 }
 function downloadRescue() {
-  _downloadText(localStorage.getItem(_RESCUE_KEY) || "", "laserstorm-damaged-save.txt", "text/plain");
+  _downloadText(_damagedCopy(), "laserstorm-damaged-save.txt", "text/plain");
 }
 function discardRescue() {
   localStorage.removeItem(_RESCUE_KEY);
+  // Only if it is still the damaged save: another tab may have saved over it
+  if (_uncopiedRaw !== null && localStorage.getItem("ls_army_builder") === _uncopiedRaw) localStorage.removeItem("ls_army_builder");
+  _uncopiedRaw = null;
   _showRescueNotice();
+  if (_unsavedJSON) _store(_unsavedJSON);   // there is room now
 }
 
 // Bring loaded or imported data up to the current shape. Every step only
@@ -3093,6 +3141,7 @@ function _downloadText(text, fname, type){
 // Opening the export window saves nothing, so only call this once the JSON shown
 // there has really left it.
 function _noteExported(json){
+  if(_diskIsNewer()) return;   // it lacks what another tab has saved
   try { if(JSON.parse(json).kind==="full") _markBackedUp(); } catch(e){}
 }
 
@@ -3141,7 +3190,8 @@ function resetAllData(){
   state.tfTemplates=[];
   saveState();
   renderDataPage();
-  _dataMsg("data-import-msg","success","All data has been reset to empty.");
+  if(_unsavedJSON) _dataMsg("data-import-msg","error","The reset couldn't be saved. See the notice at the top.");
+  else _dataMsg("data-import-msg","success","All data has been reset to empty.");
 }
 
 function copyExportJSON(){
@@ -3272,10 +3322,14 @@ const _FREE_TEXT = new Set(["name","description","notes","commander","fn"]);
 const _NUMERIC = new Set(["speed","aim","assault","saveNumber","morale","customSize","range","shots","impact","cost","stackCap",
   "quantity","qty","pointsLimit","pointsTarget","bgCount","agCount"]);
 const _UNSAFE_CHARS = /[<>"'`&\\\x00-\x1f]/g;
+// Fields that hold a single word or id; anything else in them is meaningless.
+const _WORDS = new Set(["id","class","mobility","faction","mode","type","icon","color","symbol","tfType","tacAsset","commanderRank",
+  "unitId","transport","role","unitType","armyType","bgIconMode","tfId","slotId"]);
 function _isObj(v){ return !!v && typeof v==="object" && !Array.isArray(v); }
 function _cleanValue(v, key){
   if(_FREE_TEXT.has(key) && v!=null) return typeof v==="object" ? "" : String(v);
   if(_NUMERIC.has(key) && v!=null) return Number(v)||0;
+  if(_WORDS.has(key) && v!=null) v = typeof v==="object" ? "" : String(v);
   if(typeof v==="string") return v.replace(_UNSAFE_CHARS,"_");
   if(Array.isArray(v)){
     // Trait tuple: [name, cost, description, count]
@@ -3295,7 +3349,7 @@ function _cleanBundle(raw){
   const objs = v => Array.isArray(v) ? v.filter(_isObj) : [];
   const lists = (o,...keys) => keys.forEach(k=>{ if(o[k]!==undefined) o[k]=objs(o[k]); });
   const strings = v => Array.isArray(v) ? v.filter(x=>typeof x==="string") : [];
-  const traits = v => Array.isArray(v) ? v.filter(Array.isArray) : [];
+  const traits = v => Array.isArray(v) ? v.filter(t=>Array.isArray(t) && t[0] && typeof t[0]==="string") : [];
   lists(d, ..._DATA_KEYS);
   ["army","taskForce","force"].forEach(k=>{ if(!_isObj(d[k])) delete d[k]; });
   const all = (k,single) => [...(d[k]||[]), ...(single && d[single] ? [d[single]] : [])];
@@ -3308,7 +3362,10 @@ function _cleanBundle(raw){
     if(u.allowedRoles && !Array.isArray(u.allowedRoles)) u.allowedRoles = null;
   });
   all("customTraits").forEach(t=>{ if(t.reqs!==undefined) t.reqs = objs(t.reqs).filter(r=>Array.isArray(r.vals)); });
-  all("customTFTypes").forEach(t=>{ if(!_isObj(t.slots)) t.slots = {}; });
+  all("customTFTypes").forEach(t=>{
+    t.slots = Object.fromEntries(Object.entries(_isObj(t.slots) ? t.slots : {})
+      .filter(([,v])=>Array.isArray(v)).map(([k,v])=>[k,[Number(v[0])||0, Number(v[1])||0]]));
+  });
   all("customTacticalAssets").forEach(a=>{ a.use = strings(a.use); });
   all("taskForces","taskForce").concat(all("tfTemplates")).forEach(tf=>lists(tf,"units"));
   all("armies","army").forEach(a=>{
@@ -3342,10 +3399,10 @@ function safeImportId(id){ return typeof id==="string" && /^[A-Za-z0-9_.:-]{1,64
 function _atomicImport(fn){
   const snapshot = JSON.stringify(state), history = _undoStack.slice();
   const stored = ["ls_army_builder", _BACKUP_KEY].map(k=>[k, localStorage.getItem(k)]);
-  const unsaved = _unsavedJSON;
+  const unsaved = _unsavedJSON, disk = _diskJSON;
   try {
     const result = fn();
-    if(_unsavedJSON) throw Object.assign(new Error("not stored"), {notStored:true});
+    if(_unsavedJSON && _unsavedJSON !== unsaved) throw Object.assign(new Error("not stored"), { why:_whyUnsaved() });
     return result;
   }
   catch(e){
@@ -3353,18 +3410,24 @@ function _atomicImport(fn){
     _unitIdCache=null; _calcPtsCache=null; _slotAssignedMap=null;
     _undoStack.splice(0, _undoStack.length, ...history);
     _updateUndoBtn();
-    stored.forEach(([k,v])=>{ if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); });
-    if(unsaved) _store(unsaved);
-    else { _unsavedJSON = null; document.getElementById("unsaved-banner").style.display = "none"; }
+    // Clear what changed before writing any of it back, so the old data always fits
+    const changed = stored.filter(([k,v])=>localStorage.getItem(k)!==v);
+    changed.forEach(([k])=>localStorage.removeItem(k));
+    changed.forEach(([k,v])=>{ if(v!==null) localStorage.setItem(k,v); });
+    _diskJSON = disk; _unsavedJSON = unsaved;
+    _showUnsavedNotice();
     try { _rerenderCurrentPage(); } catch(_) {}   // the importer may have drawn what was just rolled back
     throw e;
   }
 }
 
 function _importError(e, what){
-  return e.notStored
-    ? "Your browser's storage is full, so this couldn't be imported. Nothing was changed."
-    : `That ${what} couldn't be imported - it looks malformed. Nothing was changed.`;
+  const reason = {
+    full: "Your browser's storage is full, so this couldn't be imported.",
+    damaged: "There is no room to import this. Download and discard the damaged copy (see the notice at the top), then try again.",
+    tab: "Another tab has saved different changes, so this couldn't be imported here. See the notice at the top."
+  }[e.why] || `That ${what} couldn't be imported - it looks malformed.`;
+  return reason + " Nothing was changed.";
 }
 
 // Merge a cleaned bundle (any mix of categories) into the current data and save.
@@ -3650,13 +3713,14 @@ function _syncDialogs() {
 function _returnFocus(el) {
   const id = el && el.id, code = el && el.getAttribute("onclick");
   setTimeout(()=>{
+    if(el && el.closest(".modal-bg:not(.open)")) return;   // a dialog's own close button; closeModal returns focus
     const usable = x => x && x.isConnected && x.offsetParent && !x.closest("[inert]");
     if(usable(document.activeElement)) return;   // focus was moved on purpose, or never lost
     const target = usable(el) ? el : id ? document.getElementById(id)
       : code && [...document.querySelectorAll("[onclick]")].find(x=>x.getAttribute("onclick")===code && usable(x));
     const top = _dialogs.at(-1);
-    if(usable(target)) target.focus({preventScroll:true});
-    else if(top) document.getElementById(top.id).querySelector(".modal").focus();
+    if(usable(target) && !target.disabled) target.focus({preventScroll:true});
+    else (top ? document.getElementById(top.id).querySelector(".modal") : document.querySelector(".page.active")).focus({preventScroll:true});
   }, 0);
 }
 function toggleCostRef() {
@@ -3831,6 +3895,16 @@ function refreshTraitPickerList() {
     return cf ? cf.name : (FACTION_LABEL_MAP[fid]||fid);
   }
 
+  // Traits with no definition here (say, from an incomplete shared file) stay on
+  // the unit until they are unticked.
+  curTraits.filter(t=>!findTraitEntry(traits,t[0])).forEach(t => {
+    const row = document.createElement("label");
+    row.className = "trait-row trait-row-info";
+    row.innerHTML = `<input type="checkbox" checked id="trait_cb_?${esc(t[0])}" value="?${esc(t[0])}"><span><span class="trait-row-name">${esc(t[0])}</span><span class="trait-row-desc" style="display:block">This trait isn't defined in your collection.</span></span>`;
+    row.querySelector("input").addEventListener("change", applyTraitsLive);
+    list.appendChild(row);
+  });
+
   if(!groupOrder.length) {
     const empty = document.createElement("div");
     empty.style.cssText = "color:var(--text-faint);font-size:12px;padding:8px 4px";
@@ -3967,6 +4041,8 @@ function applyTraitsLive() {
   toDrop.forEach(key => { checkedKeys.delete(key); traitPickerStepperCounts[key] = 0; });
 
   const selected = Object.entries(traits).filter(([key,val]) => checkedKeys.has(key) && !traitIsStackable(val)).map(([,val]) => val);
+  const removed = new Set([...checkboxes].filter(cb=>!cb.checked).map(cb=>cb.value));
+  selected.push(...(current||[]).filter(t=>!findTraitEntry(traits,t[0]) && !removed.has("?"+t[0])));
   Object.entries(traits).forEach(([key,val]) => {
     if(!traitIsStackable(val)) return;
     const count = traitPickerStepperCounts[key]||0;
@@ -4151,6 +4227,7 @@ function saveToLibrary(rename=false) {
       saveState();
       renderAll();
       flashBtn("b-save-btn","Saved!");
+      if(rename) document.getElementById("b-save-btn").focus();   // the Rename button is gone
       return;
     }
   }
@@ -4844,13 +4921,19 @@ function saveCustomTrait() {
       // Propagate the rename AND the new cost/description into the trait
       // tuples embedded in saved units, then refresh each affected unit's
       // allowedRoles snapshot (requirements may have changed too).
-      const touch = t => { if(t[0]===oldName || t[0]===name) { t[0]=name; t[1]=cost; t[2]=description; return true; } return false; };
+      const touch = t => { if(traitNameEq(t[0],oldName) || traitNameEq(t[0],name)) { t[0]=name; t[1]=cost; t[2]=description; return true; } return false; };
       state.customUnits.forEach(u => {
         let hit = false;
         (u.standTraits||[]).forEach(t => { if(touch(t)) hit = true; });
         (u.weapons||[]).forEach(w => { (w.traits||[]).forEach(t => { if(touch(t)) hit = true; }); });
         if(hit) u.allowedRoles = computeAllowedRoles(u);
       });
+      // ...and the unit open in the builder, which isn't saved yet
+      currentBuilderTraits = currentBuilderTraits.map(t => { const c = t.slice(); touch(c); return c; });
+      builderWeapons.forEach(w => { w.traits = (w.traits||[]).map(t => { const c = t.slice(); touch(c); return c; }); });
+      document.getElementById("b-traits-display").innerHTML = traitTipHTML(currentBuilderTraits, allStandTraits());
+      renderWeaponRows();
+      calculateBuilder();
     }
     editingCustomTraitId = null;
     document.getElementById("ct-save-btn").textContent = "Create";
@@ -5142,7 +5225,7 @@ function openLibQuickAddPopover(unitId, btnEl) {
   popover.style.top = top + "px";
   popover.style.width = pw + "px";
   popover._from = btnEl;
-  popover.querySelector("button").focus({preventScroll:true});
+  (popover.querySelector(".trait-edit-btn") || popover.querySelector("button")).focus({preventScroll:true});
 }
 
 function closeLibQuickAddPopover() {
@@ -6159,10 +6242,10 @@ function openEditTFModal(id) {
 function flashBtn(id, msg, ms=2000) {
   const btn = document.getElementById(id);
   if(!btn) return;
+  if(_unsavedJSON) msg = "Not saved";   // only used to confirm saves
   const orig = btn.textContent;
   btn.textContent = msg;
-  btn.disabled = true;
-  setTimeout(() => { if(btn.textContent === msg) btn.textContent = orig; btn.disabled = false; }, ms);
+  setTimeout(() => { if(btn.textContent === msg) btn.textContent = orig; }, ms);
 }
 
 function clearFieldErr(id) {
@@ -6642,7 +6725,7 @@ function saveTFTemplate() {
   const btn = document.querySelector(`#tf-detail-panel button[onclick*="openSaveTFTemplateModal"]`);
   if(btn) {
     const orig = btn.innerHTML;
-    btn.innerHTML = '<i class="fa-solid fa-check"></i> Saved!';
+    btn.innerHTML = _unsavedJSON ? "Not saved" : '<i class="fa-solid fa-check"></i> Saved!';
     btn.style.borderColor="#66bb6a55"; btn.style.color="#66bb6a";
     setTimeout(()=>{ btn.innerHTML=orig; btn.style.borderColor=""; btn.style.color=""; }, 1500);
   }
@@ -10232,13 +10315,13 @@ document.addEventListener("mousedown", function(e) {
   if(pop && pop.style.display !== "none" && !pop.contains(e.target)) closeLibQuickAddPopover();
 });
 
-window.addEventListener("beforeunload", function(e) { if(_unsavedJSON) e.preventDefault(); });
+window.addEventListener("beforeunload", function(e) { if(_unsavedJSON) { e.preventDefault(); e.returnValue = ""; } });
 
 // Another tab saved: take its data, or this tab's next save would erase it.
 // Undo steps from before that point would erase it too, so they are dropped.
 window.addEventListener("storage", function(e) {
   if(e.key !== "ls_army_builder" || !e.newValue) return;
-  if(_unsavedJSON) { _otherTabSaved = true; return; }   // keep both: this tab's changes stay in memory only
+  if(_unsavedJSON) { _showUnsavedNotice(); return; }   // keep both: this tab's changes stay in memory only
   loadState();
   _undoStack.length = 0;
   _updateUndoBtn();
@@ -10248,7 +10331,9 @@ window.addEventListener("storage", function(e) {
 
 // Keyboard shortcuts
 document.addEventListener("keydown", function(e) {
-  if(e.key === "Escape" && !e.isComposing) {
+  // A held key must not answer "are you sure?", nor run on through the next item
+  if(e.repeat && (e.key === "Enter" || e.key === " ") && e.target.closest('[onclick*="confirmBtn"]')) e.preventDefault();
+  if(e.key === "Escape" && !e.isComposing && !e.repeat) {
     if(_dialogs.length) _dismissDialog(_dialogs.at(-1).id);
     else closeLibQuickAddPopover();
   }

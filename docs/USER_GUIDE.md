@@ -398,10 +398,15 @@ want your work back.
 
 ### If your changes can't be saved
 
-If the browser's storage is full, a notice says your latest changes are not
-saved. They stay open in that tab only, so click **Back up now** and download the
-file before closing it. Deleting things you no longer need makes room; the next
-change then saves everything.
+A notice at the top says when your latest changes are not saved, and why. They
+stay open in that tab only, so click **Back up now** and download the file before
+closing it.
+
+- **Storage is full** - delete things you no longer need; your next change then
+  saves everything.
+- **Another tab saved different changes** - only one version can be stored. Click
+  **Use this version** to keep what you see here (Undo brings the other one
+  back), or reload the page to get the other tab's.
 
 ### If your saved data is damaged
 

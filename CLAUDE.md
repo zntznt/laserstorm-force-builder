@@ -68,9 +68,11 @@ experience:
 - The in-memory state is a module-level `let state` object (line ~1382).
 - `saveState()` is the **single persistence chokepoint** — every mutation
   goes through it. It also drives the undo stack (see below).
-- `_store()` is the only writer. It never throws: if the browser refuses,
-  `_unsavedJSON` holds the latest state, `#unsaved-banner` shows, and undo, tab
-  sync and imports all take that into account.
+- `_store()` is how changes are written. It never throws. `_diskJSON` is what this
+  tab last read or wrote; if storage holds anything else (another tab's save, or
+  a damaged save there was no room to copy) it refuses to overwrite it. Whatever
+  isn't stored waits in `_unsavedJSON`, `#unsaved-banner` says why, and undo, tab
+  sync and imports all take it into account.
 - A save that can't be read moves to `ls_army_builder_corrupt` and
   `#rescue-banner` stays up until the user discards it.
 - `_atomicImport()` wraps every importer: any throw restores memory, the stored

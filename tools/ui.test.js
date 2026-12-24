@@ -76,13 +76,39 @@ test('a chosen trait survives being made stackable later', async () => {
   assert.deepEqual(await traits(), ['Shield Wall 1', 'Stubborn']);
 });
 
+test('a trait the app has no definition for stays until it is unticked', async () => {
+  const d = data();
+  d.customUnits[0].standTraits = [["Zog's <Lore>", 2, 'x']];
+  await open(1200, 900, d);
+  await page.evaluate(() => { editUnit('custom_1'); openTraitPicker('stand'); });
+  await pick('Stubborn').locator('input').check();
+  assert.deepEqual(await traits(), ['Stubborn', "Zog's <Lore>"]);
+  await pick("Zog's <Lore>").locator('input').click();   // the row goes away with it
+  assert.deepEqual(await traits(), ['Stubborn']);
+});
+
+test('renaming a chosen custom trait from inside the picker keeps it chosen', async () => {
+  const d = data();
+  d.customTraits = [{ id: 't1', name: 'Shield Wall', cost: 1, description: 'x', type: 'both', reqs: [], stackable: false }];
+  await open(1200, 900, d);
+  await page.evaluate(() => openTraitPicker('stand'));
+  await pick('Shield Wall').locator('input').check();
+  await page.evaluate(() => { openCustomTraitModal(); editCustomTrait('t1'); });
+  await page.fill('#ct-name', 'Phalanx'); await page.fill('#ct-cost', '5');
+  await page.click('#ct-save-btn');
+  await page.keyboard.press('Escape');
+  await pick('Stubborn').locator('input').check();
+  assert.deepEqual(await page.evaluate(() => currentBuilderTraits.map(t => [t[0], t[1]]).sort()), [['Phalanx', 5], ['Stubborn', 1]]);
+});
+
 // -------------------------------------------------------------- phone cards
-for (const width of [320, 390, 640]) {
+for (const width of [320, 361, 375, 390, 414, 640]) {
   test(`every value on a mechanized card is readable at ${width}px`, async () => {
     await open(width, 800, data());
     await page.evaluate(() => { showPage('armies'); selectArmy('army_2'); });
-    const cut = await page.evaluate(() => [...document.querySelectorAll('#page-armies .mech-half :is(.unit-name,.stat-val,.stat-name)')]
-      .filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map(e => e.className + ': ' + e.textContent));
+    // measure the boxes: an inline value never reports its own overflow
+    const cut = await page.evaluate(() => [...document.querySelectorAll('#page-armies .mech-half :is(.unit-name,.stat)')]
+      .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className + ': ' + e.textContent));
     assert.deepEqual(cut, []);
     assert.equal(await page.locator('#page-armies .mech-half').count(), 2);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'page scrolls sideways');
@@ -134,7 +160,7 @@ test('nothing clickable is out of reach of the keyboard, on any page or dialog',
   });
   assert.deepEqual(missed, []);
 });
-test('Enter and Space work on a filter, and focus stays put when the list redraws', async () => {
+test('Enter and Space work on filters, rows, and the names of cards that hold buttons', async () => {
   await open(1200, 900, data());
   await page.click('#tab-library');
   await page.focus('#lib-filters [data-filter="afv"]');
@@ -144,6 +170,73 @@ test('Enter and Space work on a filter, and focus stays put when the list redraw
   await page.focus('.fac-builtin-row');
   await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(() => currentFactionId), 'standard');
+  await page.click('#tab-factions');
+  await page.focus('.fac-card-name');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => currentFactionId), 'fac_1');
+  await page.click('#tab-data');
+  await page.setViewportSize({ width: 1200, height: 260 });   // short enough for Space to scroll
+  await page.focus('.exp-cat-name');
+  const top = await page.evaluate(() => scrollY);
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(300);
+  assert.ok(await page.evaluate(() => document.querySelector('.exp-cat').classList.contains('open')));
+  assert.equal(await page.evaluate(() => scrollY), top);
+});
+test('choosing a row by keyboard keeps focus on that row after the redraw', async () => {
+  await open(1200, 900, data());
+  await page.evaluate(() => { showPage('taskforces'); selectTF('tf_1'); openAssetPickerModal('tf_1'); });
+  const row = page.locator('#modal-asset-picker .list-row').nth(2), code = await row.getAttribute('onclick');
+  await row.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(c => document.activeElement.getAttribute('onclick') === c, code);
+});
+test('holding Enter never confirms a delete, or runs through a list of them', async () => {
+  await page.evaluate(() => { for (let i = 0; i < 4; i++) addWeaponRow(); });
+  await page.focus('[onclick*="removeWeapon(0)"]');
+  for (let i = 0; i < 12; i++) await page.keyboard.down('Enter');   // repeats until released
+  await page.keyboard.up('Enter');
+  assert.equal(await page.evaluate(() => builderWeapons.length), 5);
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(() => builderWeapons.length), 4);
+});
+test('when the used control is gone, focus moves to the page, not to nowhere', async () => {
+  await open(1200, 900, data());
+  await page.evaluate(() => showPage('taskforces'));
+  await page.focus('#page-taskforces [onclick^="selectTF"]:is(button)');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement.id === 'page-taskforces');
+  await page.keyboard.press('Tab');
+  assert.ok(await page.evaluate(() => !!document.activeElement.closest('#page-taskforces')));
+});
+test('saving a unit by keyboard leaves focus on the save button', async () => {
+  for (const name of ['One', 'Two']) {
+    await page.fill('#b-name', name);
+    await page.focus('#b-save-btn');
+    await page.keyboard.press('Enter');
+    if (name === 'Two') { await page.focus('#b-edit-hint button'); await page.keyboard.press('Enter'); }
+    await page.waitForTimeout(100);
+    assert.equal(await focused(), 'b-save-btn');
+  }
+});
+test('tabbing backwards never hides the focused control behind the nav', async () => {
+  await page.click('#tab-library');
+  await page.evaluate(() => { scrollTo(0, document.body.scrollHeight); [...document.querySelectorAll('#page-library button')].at(-1).focus(); });
+  for (let i = 0; i < 28; i++) {
+    await page.keyboard.press('Shift+Tab');
+    const [bottom, nav] = await page.evaluate(() => [document.activeElement.getBoundingClientRect().bottom, document.querySelector('nav').getBoundingClientRect().bottom]);
+    assert.ok(bottom > nav, `press ${i}: hidden (${bottom} under ${nav})`);
+  }
+});
+test('the quick-add popover takes focus and gives it back', async () => {
+  await open(1200, 900, data());
+  await page.evaluate(() => { showPage('armies'); selectArmy('army_2'); currentArmyId = 'army_2'; showPage('library'); currentArmyId = 'army_2'; renderLibrary(); });
+  const opener = page.locator('[onclick^="openLibQuickAddPopover"]').first(), code = await opener.getAttribute('onclick');
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  assert.match(await focused(), /libQuickAddUnit/);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(c => document.activeElement.getAttribute('onclick') === c, code);
 });
 test('pressing a quantity button by keyboard keeps focus on it', async () => {
   await open(1200, 900, data());
@@ -166,6 +259,7 @@ test('a dialog takes focus, keeps it, closes on Escape and gives it back', async
   await page.keyboard.press('Enter');
   assert.deepEqual(await openDialogs(), ['modal-army']);
   assert.equal(await page.getAttribute('#modal-army .modal', 'role'), 'dialog');
+  assert.ok(await page.evaluate(() => !!document.activeElement.closest('#modal-army')), 'focus is not in the dialog');
   for (let i = 0; i < 40; i++) {
     await page.keyboard.press('Tab');
     assert.ok(await page.evaluate(() => document.activeElement === document.body || !!document.activeElement.closest('#modal-army')), 'focus left the dialog');
@@ -174,11 +268,20 @@ test('a dialog takes focus, keeps it, closes on Escape and gives it back', async
   assert.deepEqual(await openDialogs(), []);
   await page.waitForFunction(() => document.activeElement.getAttribute('onclick') === 'openNewArmyModal()');
 });
-test('Escape closes only the top dialog of a stack', async () => {
+test('a dialog opened with the mouse takes focus as well', async () => {
+  await page.click('#tab-armies');
+  await page.click('#page-armies [onclick="openNewArmyModal()"]');
+  assert.ok(await page.evaluate(() => !!document.activeElement.closest('#modal-army')));
+});
+test('Escape closes only the top dialog of a stack, and returns to the button that opened it', async () => {
   await open(1200, 900, data());
-  await page.evaluate(() => { showPage('taskforces'); selectTF('tf_1'); openAssetPickerModal('tf_1'); openCustomAssetsModal(); });
-  await page.keyboard.press('Escape');
+  await page.evaluate(() => { showPage('taskforces'); selectTF('tf_1'); openAssetPickerModal('tf_1'); });
+  await page.focus('#modal-asset-picker [onclick*="openCustomAssetsModal"]');
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await openDialogs(), ['modal-asset-picker', 'modal-custom-assets']);
+  await page.keyboard.down('Escape'); await page.keyboard.down('Escape'); await page.keyboard.up('Escape');   // held a little long
   assert.deepEqual(await openDialogs(), ['modal-asset-picker']);
+  await page.waitForFunction(() => /openCustomAssetsModal/.test(document.activeElement.getAttribute('onclick')));
   await page.keyboard.press('Escape');
   assert.deepEqual(await openDialogs(), []);
 });
@@ -193,28 +296,35 @@ test('Ctrl+Z does nothing to the page behind an open dialog', async () => {
 });
 test('clicking outside a dialog closes it and gives the page back', async () => {
   await open(1200, 900, data());
-  await page.evaluate(() => { showPage('armies'); selectArmy('army_2'); openFPBGUnitModal('army_2', 'bg_2'); });
-  await page.mouse.click(5, 450);
-  assert.deepEqual(await openDialogs(), []);
+  for (const dismiss of [() => page.mouse.click(5, 450), () => page.keyboard.press('Escape')]) {
+    await page.evaluate(() => { showPage('armies'); selectArmy('army_2'); openFPBGUnitModal('army_2', 'bg_2'); });
+    const before = await page.locator('#page-armies .unit-card').count();
+    await page.evaluate(n => { addFPUnit(n, 'unit'); }, before === 1 ? 'std_rabble' : 'std_infiltr');
+    await dismiss();
+    assert.deepEqual(await openDialogs(), []);
+    assert.equal(await page.locator('#page-armies .unit-card').count(), before + 1);   // the page behind is redrawn
+  }
   await page.click('#tab-data');
   assert.ok(await page.isVisible('#page-data'));
 });
 
 // ------------------------------------------------------------------ storage
-test('with real storage full, the notice shows and the backup still holds everything', async () => {
+test('with real storage full, a phone shows the notice and the backup still holds everything', async () => {
+  await open(390, 844);
   await page.evaluate(() => {
     let chunk = 'x'.repeat(1 << 20), i = 0;
     while (chunk.length) { try { localStorage.setItem('fill' + i++, chunk); } catch (e) { chunk = chunk.slice(chunk.length / 2 + 1); } }
   });
   await page.fill('#b-name', 'Late Unit');
   await page.click('#b-save-btn');
-  assert.ok(await page.isVisible('#unsaved-banner'));
+  assert.equal(await page.textContent('#b-save-btn'), 'Not saved');
+  const box = await page.locator('#unsaved-banner').boundingBox();
+  assert.ok(box.y >= 0 && box.y + box.height <= 844, 'the notice is off screen');
   await page.click('#unsaved-banner button');
   assert.match(await page.inputValue('#export-json-text'), /Late Unit/);
   await page.keyboard.press('Escape');
   await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('fill')).forEach(k => localStorage.removeItem(k)));
   await page.fill('#b-description', 'more');
-  await page.waitForTimeout(2100);   // the button is disabled while it says Saved!
   await page.click('#b-save-btn');
   assert.ok(!await page.isVisible('#unsaved-banner'));
   assert.match(await page.evaluate(() => localStorage.getItem('ls_army_builder')), /Late Unit/);

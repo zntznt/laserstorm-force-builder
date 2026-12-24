@@ -42,12 +42,12 @@ function boot(store = {}, disk = { free: Infinity }) {
     localStorage: {
       getItem: k => (k in store ? store[k] : null),
       setItem: (k, v) => {
-        const growth = String(v).length - (store[k] ?? '').length;
+        const growth = String(v).length - (k in store ? store[k].length : -k.length);
         if (growth > disk.free) throw new Error('QuotaExceededError');
         disk.free -= growth;
         store[k] = String(v);
       },
-      removeItem: k => { disk.free += (store[k] ?? '').length; delete store[k]; },
+      removeItem: k => { if (k in store) disk.free += k.length + store[k].length; delete store[k]; },
     },
     document: { getElementById: byIdGet, querySelector: () => null, querySelectorAll: () => [],
                 addEventListener() {}, createElement: () => el(), body, activeElement: body, documentElement: el() },
@@ -381,6 +381,7 @@ test('a healthy older save is not mistaken for a damaged one when storage is ful
   assert.equal(app.store[KEY], old);
   assert.equal(app.store[RESCUE], undefined);
   assert.equal(app.state().customUnits.length, 2);
+  assert.equal(unsaved(app), false);   // nothing the user did is at risk
 });
 test('unsaved work survives another tab saving, and does not overwrite that tab', () => {
   const store = {}, disk = { free: Infinity }, a = boot(store, disk), b = boot(store, disk);
@@ -454,4 +455,135 @@ test('or to rename it, after which plain updates save straight away', () => {
   assert.match(app.el('b-edit-hint').innerHTML, /Editing <strong>Pact Tanks/);
   app.el('b-description').value = 'edited'; app.run('saveToLibrary()');
   assert.equal(app.disk().customUnits[0].description, 'edited');
+});
+
+// ------------------------------------------- malformed but harmless-looking files
+function* everyPath(o, trail = []) {
+  for (const k of Object.keys(o)) { yield [...trail, k]; if (o[k] && typeof o[k] === 'object') yield* everyPath(o[k], [...trail, k]); }
+}
+test('data with any field of the wrong type never breaks a page', () => {
+  // Saves and imports share the same cleaning, so reloading one app covers both.
+  const app = boot(), broken = [];
+  for (const trail of everyPath(sample())) {
+    for (const wrong of [null, {}, [], [[]], 7]) {
+      const save = sample();
+      setAt(save, trail, wrong);
+      app.store[KEY] = JSON.stringify({ schemaVersion: 1, ...save });
+      try { app.run('loadState()'); app.renderEverything(); } catch (e) { broken.push(`${trail.join('.')} = ${JSON.stringify(wrong)}: ${e.message}`); }
+      app.html.length = 0;
+    }
+  }
+  assert.deepEqual(broken.slice(0, 15), [], `${broken.length} cases`);
+});
+
+// ------------------------------------------------- when two versions exist
+const notice = app => app.el('unsaved-text').textContent;
+function diverged() {
+  const store = {}, disk = { free: Infinity }, a = boot(store, disk);
+  addFaction(a, 'base');
+  const b = boot(store, disk);
+  disk.free = 0; addFaction(a, 'A work'); disk.free = Infinity;
+  addFaction(b, 'B work');
+  a.listeners.storage({ key: KEY, newValue: store[KEY] });
+  return { store, disk, a, b };
+}
+test('the notice says another tab saved, and a backup from here does not reset the reminder', () => {
+  const { a } = diverged();
+  assert.match(notice(a), /another tab/i);
+  a.run('doExportFullBackup(); downloadExportJSON()');
+  assert.ok(!lastBackup(a));
+});
+test('the user can choose this tab\'s version, and undo that choice', () => {
+  const { a } = diverged();
+  a.run('useThisVersion()');
+  assert.deepEqual(factions(a.disk()), ['base', 'A work']);
+  assert.equal(unsaved(a), false);
+  a.run('undoState()');
+  assert.deepEqual(factions(a.disk()), ['base', 'B work']);
+});
+test('importing while another tab is ahead gives that reason, not full storage', () => {
+  const { a } = diverged();
+  a.importFile('faction', bundleFor('faction'));
+  assert.match(a.el('data-import-msg').innerHTML, /another tab/i);
+  assert.deepEqual(factions(a.state()), ['base', 'A work']);
+});
+test('a tab that never heard about the other tab still does not overwrite it', () => {
+  const store = {}, a = boot(store), b = boot(store);
+  addFaction(b, 'from B');
+  addFaction(a, 'from A');   // no storage event reached A
+  assert.deepEqual(factions(b.disk()), ['from B']);
+  assert.equal(unsaved(a), true);
+});
+test('undo after the stored save was cleared elsewhere takes back one step, not everything', () => {
+  const app = boot();
+  addFaction(app, 'one'); addFaction(app, 'two');
+  delete app.store[KEY];
+  addFaction(app, 'three');
+  app.run('undoState()');
+  assert.deepEqual(factions(app.disk()), ['one', 'two']);
+});
+test('undo brings back data in its current shape', () => {
+  const old = { schemaVersion: 1, ...sample() };
+  old.taskForces.push({ ...old.taskForces[0], id: 'tf_2', units: [{ ...old.taskForces[0].units[0] }] });   // same slot id twice
+  const app = boot({ [KEY]: JSON.stringify(old) });
+  addFaction(app, 'x'); app.run('undoState()');
+  const [x, y] = app.state().taskForces;
+  assert.notEqual(x.units[0].id, y.units[0].id);
+});
+
+// ------------------------------------------------ damaged save and full storage
+test('a damaged save that cannot be copied is still offered, and never overwritten', () => {
+  const app = boot({ [KEY]: CORRUPT }, { free: 0 });
+  assert.equal(banner(app), 'block');
+  app.run('_downloadText = t => { globalThis.got = t; }; downloadRescue()');
+  assert.equal(app.run('got'), CORRUPT);
+  addFaction(app, 'new');
+  assert.equal(app.store[KEY], CORRUPT);
+  assert.match(notice(app), /damaged/i);
+});
+test('discarding the damaged copy makes room and saves what was waiting', () => {
+  for (const store of [{ [KEY]: CORRUPT.repeat(20) }, { [RESCUE]: CORRUPT.repeat(20) }]) {
+    const app = boot(store, { free: 0 });
+    addFaction(app, 'waiting');
+    assert.equal(unsaved(app), true);
+    app.importFile('faction', bundleFor('faction'));
+    assert.match(app.el('data-import-msg').innerHTML, /damaged copy/);
+    app.run('discardRescue()');
+    assert.deepEqual(factions(app.disk()), ['waiting']);
+    assert.equal(unsaved(app), false);
+  }
+});
+test('discarding the damaged copy never deletes what another tab has saved since', () => {
+  const store = { [KEY]: CORRUPT }, app = boot(store, { free: 0 });
+  store[KEY] = JSON.stringify({ schemaVersion: 1, ...sample() });
+  app.run('discardRescue()');
+  assert.equal(app.disk().customUnits.length, 2);
+});
+
+// ---------------------------------------------------- honest messages and rollback
+test('nothing claims to be saved while it is not', () => {
+  const app = boot({}, { free: 0 });
+  app.el('b-name').value = 'Late'; app.run('saveToLibrary()');
+  assert.equal(app.el('b-save-btn').textContent, 'Not saved');
+  app.run('resetAllData()');
+  assert.doesNotMatch(app.el('data-import-msg').innerHTML, /has been reset/);
+});
+test('an empty army file says so even while something is unsaved', () => {
+  const app = boot({}, { free: 0 });
+  addFaction(app, 'x');
+  app.importFile('army', {});
+  assert.match(app.el('import-army-msg').innerHTML, /missing its army data/);
+});
+test('an import that fails keeps earlier unsaved work and its notice', () => {
+  const app = boot({}, { free: 0 });
+  addFaction(app, 'waiting');
+  app.importFile('selection', bundleFor('selection'));
+  assert.deepEqual(factions(app.state()), ['waiting']);
+  assert.equal(unsaved(app), true);
+});
+test('leaving the page warns only while something is unsaved', () => {
+  const disk = { free: Infinity }, app = boot({}, disk);
+  const leave = () => { let warned = false; app.listeners.beforeunload({ preventDefault() { warned = true; } }); return warned; };
+  addFaction(app, 'x'); assert.equal(leave(), false);
+  disk.free = 0; addFaction(app, 'y'); assert.equal(leave(), true);
 });
