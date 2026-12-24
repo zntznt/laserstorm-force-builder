@@ -22,6 +22,7 @@ The branches are stacked: each contains the ones above it.
 | 8 | `fix/trait-cost-decimal` | A custom trait's cost with a comma is refused instead of saved as another number; editing a trait's text no longer changes a unit's points |
 | 9 | `fix/unreadable-limits` | A limit the browser can't read no longer removes the saved one |
 | 10 | `fix/final-review` | Picking a trait no longer changes the costs a unit came with; a tool that compares your own lists with the published version |
+| 11 | `fix/stale-builder` | Update Unit no longer saves an old version over what undo, a restored backup or another tab put there; corrections to 10 |
 
 **Never merge 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the
@@ -30,6 +31,9 @@ save to the rescue copy.
 **Never merge 4 without 5.** On its own, 4 can delete an army by accident: press
 Delete, change your mind, type a points target and press Enter twice. (Undo brings
 it back.)
+
+**Don't merge 10 without 11.** On its own, the picker fix in 10 can save a trait cost
+that was just undone, and the comparison tool can call lists the same that it didn't compare.
 
 The exact steps are in [REVIEW_SEQUENCE.md](REVIEW_SEQUENCE.md).
 
