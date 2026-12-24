@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { KEY, RESCUE, KINDS, boot, sample, bundleFor } = require('./test_app.js');
 
 // ---------------------------------------------------------------- injection
@@ -540,19 +541,84 @@ test('once another tab has replaced the damaged save, the notice names the other
   assert.match(notice(app), /another tab/i);
 });
 
-test('comparing a backup between two versions names what changed, and only that', () => {
-  const { compare } = require('./compare_backup.js');
-  const now = process.env.APP_HTML || path.join(__dirname, '..', 'index.html');
-  const other = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'compare-')), 'index.html');
-  const backup = { app: 'laserstorm-army-builder', kind: 'full', data: sample() };
+// ------------------------------------------- tools/compare_backup.js, as it is run
+const NOW = process.env.APP_HTML || path.join(__dirname, '..', 'index.html');
+// change: [text in the app, replacement] for the "published" version. backup: an object, or the file's raw text.
+function compareRun(backup, change) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compare-test-'));
   try {
-    assert.deepEqual(compare(now, now, backup), { count: { units: 2, 'task forces': 1, armies: 2, forces: 1 }, differences: [] });
-    const html = fs.readFileSync(now, 'utf8'), rule = 'const ptsSave = ci.baseSave - saveNumber;';
-    assert.ok(html.includes(rule));
-    fs.writeFileSync(other, html.replace(rule, 'const ptsSave = ci.baseSave - saveNumber + (unit.class==="afv" ? 5 : 0);'));
-    const { differences } = compare(now, other, backup);
-    assert.ok(differences.some(d => d.startsWith('unit "Trukk": unitPts was ')), differences.join('\n'));
-    assert.ok(!differences.some(d => d.startsWith('unit "Boyz')), differences.join('\n'));
-    assert.throws(() => compare(now, now, { ...backup, kind: 'army' }), /full backup/);
-  } finally { fs.rmSync(path.dirname(other), { recursive: true }); }
+    const html = fs.readFileSync(NOW, 'utf8'), other = path.join(dir, 'other.html'), file = path.join(dir, 'b.json');
+    if (change) assert.ok(html.includes(change[0]), change[0]);
+    fs.writeFileSync(other, change ? html.replace(...change) : html);
+    fs.writeFileSync(file, typeof backup === 'string' ? backup : JSON.stringify(backup));
+    const r = spawnSync(process.execPath, [path.join(__dirname, 'compare_backup.js'), file, other], { encoding: 'utf8' });
+    return { code: r.status, out: r.stdout.trim().split('\n'), err: r.stderr.trim() };
+  } finally { fs.rmSync(dir, { recursive: true }); }
+}
+const backupOf = data => ({ app: 'laserstorm-army-builder', kind: 'full', version: 1, data });
+
+test('comparing equal lists says so, with what was compared', () => {
+  assert.deepEqual(compareRun(backupOf(sample())), { code: 0, out: ['Compared: units 2, task forces 1, armies 2, forces 1', 'All points are the same.'], err: '' });
+});
+for (const [what, change, expected] of [
+  ['unit', ['const ptsSave = ci.baseSave - saveNumber;', 'const ptsSave = ci.baseSave - saveNumber + (unit.class==="afv" ? 5 : 0);'], /^unit "Trukk": unitPts was \d+, is \d+$/],
+  ['task force', ['function tfPoints(tf) {', 'function tfPoints(tf) { return 7;'], /^task force "Zog's Lads": points was 7, is \d+$/],
+  ['army', ['function armyDeployedPoints(a) {', 'function armyDeployedPoints(a) { return 7;'], /^army "Free": deployed was 7, is \d+$/],
+  ['force', ['function forcePoolPoints(force) {', 'function forcePoolPoints(force) { return 7;'], /^force "Big \\"Push\\"": points was 7, is \d+$/],
+]) {
+  test(`comparing names a ${what} whose points differ, old value first`, () => {
+    const { code, out } = compareRun(backupOf(sample()), change);
+    assert.equal(code, 1);
+    assert.ok(out.some(l => expected.test(l)), out.join('\n'));
+    assert.ok(!out.includes('All points are the same.'));
+    if (what === 'unit') assert.ok(!out.some(l => l.startsWith('unit "Boyz')), out.join('\n'));
+  });
+}
+test('comparing names a record that only one version keeps', () => {
+  const { code, out } = compareRun(backupOf(sample()), ['function loadState() {', 'function loadState() { _load(); state.armies.pop(); }\nfunction _load() {']);
+  assert.equal(code, 1);
+  assert.ok(out.includes('army "Free": only there now'), out.join('\n'));
+});
+for (const list of ['customUnits', 'taskForces', 'armies', 'expeditionaryForces']) {
+  test(`comparing never calls two ${list} with one id the same`, () => {
+    const data = sample();
+    data[list].push({ ...data[list][0], name: 'Twin' });
+    const { code, out } = compareRun(backupOf(data));
+    assert.equal(code, 1);
+    assert.match(out.join('\n'), /"Twin": has the same id as another one, so neither can be compared/);
+    assert.ok(!out.includes('All points are the same.'));
+  });
+}
+for (const [what, backup, message] of [
+  ['no data', { app: 'laserstorm-army-builder', kind: 'full' }, /holds no lists/],
+  ['data that is a list', backupOf([]), /holds no lists/],
+  ['data that is text', backupOf('abc'), /holds no lists/],
+  ['empty data', backupOf({}), /Nothing to compare/],
+  ['only empty lists', backupOf({ customUnits: [], armies: [] }), /Nothing to compare/],
+  ['a list that is not one', backupOf({ ...sample(), customUnits: {} }), /damaged: "customUnits"/],
+  ['an empty record', backupOf({ ...sample(), armies: [null] }), /damaged: "armies"/],
+  ['a record without an id', backupOf({ ...sample(), armies: [{ name: 'x' }] }), /damaged: "armies"/],
+  ['another kind of file', { ...backupOf(sample()), kind: 'army' }, /not a full backup/],
+  ['cut off text', JSON.stringify(backupOf(sample())).slice(0, 500), /JSON/],
+  ['an empty file', '', /JSON/],
+]) {
+  test(`comparing ${what} is an error, not a result`, () => {
+    const { code, out, err } = compareRun(backup);
+    assert.equal(code, 2);
+    assert.deepEqual(out, ['']);
+    assert.match(err, message);
+    assert.equal(err.split('\n').length, 1, err);
+  });
+}
+test('comparing with a file that is not the app is an error', () => {
+  const { code, err } = compareRun(backupOf(sample()), [fs.readFileSync(NOW, 'utf8'), () => '<p>hello</p>']);
+  assert.equal(code, 2);
+  assert.match(err, /could not open the lists/i);
+});
+test('a name cannot fake a line of the comparison', () => {
+  const data = sample();
+  data.armies[1].name = 'x\nAll points are the same.';
+  const { code, out } = compareRun(backupOf(data), ['function armyDeployedPoints(a) {', 'function armyDeployedPoints(a) { return 7;']);
+  assert.equal(code, 1);
+  assert.ok(!out.includes('All points are the same.') && !out.some(l => l.startsWith('All points')), out.join('\n'));
 });
