@@ -2186,7 +2186,30 @@ function discardRescue() {
 // Bring loaded or imported data up to the current shape. Every step only
 // touches data that still has the legacy shape, so it is safe to run on
 // every load, and on an imported file before comparing it with your data.
+// Records of one list that share an id. The app never makes such data, but a file
+// edited by hand can hold it. "used" is the one that references to the id find.
+const _ID_LISTS = { customUnits:["units","custom_"], customFactions:["factions","fac_"], customTraits:["traits",""], customTFTypes:["task force types","ctft_"],
+  customTacticalAssets:["assets",""], taskForces:["task forces","tf_"], armies:["armies","army_"], expeditionaryForces:["forces","ef_"], tfTemplates:["templates","tft_"] };
+function _idTwins(data) {
+  return Object.entries(_ID_LISTS).flatMap(([key,[what,prefix]]) => {
+    const byId = new Map();
+    // Units and traits are looked up in maps, where the last one wins; the rest with find()
+    const list = (data[key]||[]).filter(x=>x.id);
+    (key==="customUnits" || key==="customTraits" ? list.slice().reverse() : list).forEach(x=>{ if(!byId.has(x.id)) byId.set(x.id,x); });
+    return list.filter(x=>byId.get(x.id)!==x).map(other=>({ what, prefix, other, used:byId.get(other.id) }));
+  });
+}
+const _twinsHTML = twins => twins.map(t=>`two ${t.what} with the same id: <strong>${esc(t.used.name)}</strong> and <strong>${esc(t.other.name)}</strong>`).join("; ");
 function _migrateState(data=state) {
+  _idTwins(data).forEach(t=>{ t.other.id = t.prefix+uid(); });
+  // Nothing refers to groups and entries by id, but their buttons do. Ids made by
+  // version 1.0.0 could repeat, very rarely, when many entries were made at once.
+  const separate = (list, prefix) => { const seen = new Set(); list.forEach(x=>{ if(!x.id || seen.has(x.id)) x.id = prefix+uid(); seen.add(x.id); }); };
+  (data.armies||[]).forEach(a => {
+    separate(a.battleGroups||[], "bg_");
+    separate((a.battleGroups||[]).flatMap(bg=>bg.entries||[]), "e_");
+  });
+  (data.expeditionaryForces||[]).forEach(f => separate(f.armyGroups||[], "ag_"));
   // Migration: convert legacy faction string → reqs array
   (data.customTraits||[]).forEach(t => { if(!t.reqs) t.reqs = t.faction ? [{type:"faction",vals:[t.faction]}] : []; });
   // Migrate old terror/transport traits on custom units
@@ -3373,11 +3396,13 @@ function _parseImportDataText(){
     _wrongKind(payload.kind,"data-import-msg"); return;
   }
   if(payload.kind==="full"){
+    const twins = _idTwins(d);
     html = `<strong>Full backup</strong> detected - `+
       `${nu} unit(s), ${nf} faction(s), ${nt} trait(s), ${(d.customTFTypes||[]).length} task force type(s), ${(d.customTacticalAssets||[]).length} asset(s), `+
       `${(d.taskForces||[]).length} task force(s), ${(d.armies||[]).length} army(ies), ${(d.expeditionaryForces||[]).length} force(s).<br>`+
       (payload.exportedAt && !isNaN(new Date(payload.exportedAt)) ? `Made on ${esc(new Date(payload.exportedAt).toLocaleString())}.<br>` : "")+
       `You have now: ${state.customUnits.length} unit(s), ${state.customFactions.length} faction(s), ${state.taskForces.length} task force(s), ${state.armies.length} army(ies), ${state.expeditionaryForces.length} force(s).<br>`+
+      (twins.length ? `This backup has ${_twinsHTML(twins)}. Lists will use the first one named, as before; the other is kept as a separate item.<br>` : "")+
       `<span style="color:#ff7b72;font-weight:bold">Importing will REPLACE all of your current data.</span> You can undo it until you reload or close the page.`;
     if(ib) ib.innerHTML = '<i aria-hidden="true" class="fa-solid fa-triangle-exclamation"></i> Replace all data';
   } else if(payload.kind==="faction"){
@@ -3534,6 +3559,11 @@ function _readExport(raw, msgId){
     _dataMsg(msgId,"error","This doesn't look like a LaserStorm export - missing required fields."); return null;
   }
   payload.data = _cleanBundle(payload.data);
+  // Your own backup is never refused: its preview says what will be told apart
+  const twins = payload.kind==="full" ? [] : _idTwins(payload.data);
+  if(twins.length){
+    _dataMsg(msgId,"error",`This file has ${_twinsHTML(twins)}. The app can't tell which one its lists mean. Nothing was imported.`); return null;
+  }
   return payload;
 }
 const _KIND = { army:["an army","Armies"], taskforce:["a task force","Task Forces"], force:["an expeditionary force","Expeditionary Forces"],

@@ -541,6 +541,82 @@ test('once another tab has replaced the damaged save, the notice names the other
   assert.match(notice(app), /another tab/i);
 });
 
+// ------------------------------------------------------- ids that repeat in a file
+// Nothing refers to an entry or a group, but the buttons find them by id: Remove took two.
+const POINTS = `JSON.stringify([state.taskForces.map(tfPoints), state.armies.map(a=>[armyPoints(a),armyDeployedPoints(a)]), state.expeditionaryForces.map(forcePoolPoints)])`;
+const LISTS = { customUnits: 'units', customFactions: 'factions', customTraits: 'traits', customTFTypes: 'task force types', customTacticalAssets: 'assets',
+  taskForces: 'task forces', armies: 'armies', expeditionaryForces: 'forces', tfTemplates: 'templates' };
+const mine = () => boot({ [KEY]: JSON.stringify({ ...sample(), armies: [{ ...sample().armies[1], name: 'Mine' }] }) });
+const twinned = (list, change = {}) => { const d = sample(); d[list].push({ ...structuredClone(d[list][0]), name: 'Twin', ...change }); return d; };
+function repeatedEntries() {
+  const d = sample(), entry = d.armies[1].battleGroups[0].entries[0];
+  d.armies[1].battleGroups[0].entries.push({ ...entry, unitId: 'custom_2', transport: null, qty: 1 }, { ...entry, id: undefined, qty: 1 }, { ...entry, id: undefined, qty: 3 });
+  d.armies[1].battleGroups.push({ ...structuredClone(d.armies[1].battleGroups[0]), name: 'Same id' });
+  d.expeditionaryForces[0].armyGroups.push({ ...d.expeditionaryForces[0].armyGroups[0], name: 'Same id', armyIds: [] });
+  return d;
+}
+for (const [how, open] of [
+  ['a restored backup', d => { const app = mine(); app.importFile('full', d); return app; }],
+  ['a save', d => boot({ [KEY]: JSON.stringify({ schemaVersion: 1, ...d }) })],
+]) {
+  test(`entries and groups that share an id in ${how} are told apart, with the same points`, () => {
+    const d = repeatedEntries(), app = open(d);
+    const was = JSON.parse(boot({ [KEY]: JSON.stringify({ schemaVersion: 1, ...d }) }).run(POINTS));
+    assert.deepEqual(JSON.parse(app.run(POINTS)), was);
+    const { armies: [, army], expeditionaryForces: [force] } = app.state();
+    const entries = army.battleGroups.flatMap(g => g.entries);
+    const strip = l => l.map(({ id, ...e }) => JSON.parse(JSON.stringify(e)));
+    assert.deepEqual(strip(entries), strip(d.armies[1].battleGroups.flatMap(g => g.entries)));   // nothing lost or reordered
+    for (const list of [entries, army.battleGroups, force.armyGroups]) {
+      assert.ok(list.every(x => typeof x.id === 'string' && x.id));
+      assert.equal(new Set(list.map(x => x.id)).size, list.length);
+    }
+    assert.equal(entries[0].id, d.armies[1].battleGroups[0].entries[0].id);   // the first keeps its own
+    app.run(`removeFPEntry('army_2', state.armies[1].battleGroups[0].id, state.armies[1].battleGroups[0].entries[0].id)`);
+    assert.equal(app.state().armies[1].battleGroups.flatMap(g => g.entries).length, entries.length - 1);
+  });
+}
+for (const [list, what] of Object.entries(LISTS)) {
+  test(`a shared file with two ${what} of one id is refused before anything changes`, () => {
+    const app = mine(), before = [JSON.stringify(app.state()), app.store[KEY], app.run('_undoStack.length')];
+    app.importFile('selection', twinned(list));
+    assert.deepEqual([JSON.stringify(app.state()), app.store[KEY], app.run('_undoStack.length')], before);
+    assert.match(app.html.join('\n'), new RegExp(`two ${what} with the same id.*Twin.*Nothing was imported`, 's'));
+  });
+  test(`a backup with two ${what} of one id keeps both, and the one its lists use`, () => {
+    const d = twinned(list), app = mine();
+    // what the published version shows for the same data
+    const was = JSON.parse(boot({ [KEY]: JSON.stringify({ schemaVersion: 1, ...sample() }) }).run(POINTS));
+    app.paste('full', d);
+    assert.match(app.html.join('\n'), new RegExp(`two ${what} with the same id.*Twin`, 's'));
+    app.run('doImport();doImport()');
+    const now = app.state()[list];
+    assert.equal(now.length, d[list].length);
+    assert.equal(new Set(now.map(x => x.id)).size, now.length);
+    const points = JSON.parse(app.run(POINTS));
+    if (list === 'taskForces') points[0].pop();
+    if (list === 'armies') points[1].pop();
+    if (list === 'expeditionaryForces') points[2].pop();
+    assert.deepEqual(points, was);
+  });
+}
+test('of two units with one id, lists keep the one that gave them their points', () => {
+  const d = twinned('customUnits', { speed: 12 }), app = mine();
+  app.importFile('full', d);
+  const { customUnits, taskForces } = app.state();
+  assert.equal(customUnits.find(u => u.id === taskForces[0].units[0].unitId).name, 'Twin');   // the last one, as in the published version
+  assert.ok(customUnits.some(u => u.name === "Boyz 'n' Co" && u.id !== 'custom_1'));
+});
+for (const kind of ['army', 'taskforce', 'force', 'faction']) {
+  test(`a shared ${kind} file with two units of one id is refused too`, () => {
+    const app = mine(), before = JSON.stringify(app.state()), d = bundleFor(kind);
+    d.customUnits.push({ ...d.customUnits[0], name: 'Twin', speed: 12 });
+    app.importFile(kind, d);
+    assert.equal(JSON.stringify(app.state()), before);
+    assert.match(app.html.join('\n'), /two units with the same id/);
+  });
+}
+
 // ------------------------------------------- tools/compare_backup.js, as it is run
 const NOW = process.env.APP_HTML || path.join(__dirname, '..', 'index.html');
 // change: [text in the app, replacement] for the "published" version. backup: an object, or the file's raw text.
