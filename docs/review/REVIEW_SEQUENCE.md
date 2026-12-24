@@ -1,6 +1,6 @@
 # Review sequence
 
-For the eighteen stacked branches prepared in December 2026. Everything up to step 4
+For the nineteen stacked branches prepared in December 2026. Everything up to step 4
 is local and changes nothing. **Step 5 publishes to users.**
 
 ## 1. Check that nothing has moved
@@ -9,7 +9,7 @@ is local and changes nothing. **Step 5 publishes to users.**
 cd ~/repos/laserstorm-force-builder
 git fetch origin
 git log -1 --format=%h origin/main
-for b in data-safety save-and-access import-identity accessibility accessibility-followup release-readiness browser-compat trait-cost-decimal unreadable-limits final-review stale-builder draft-costs trait-undo regroup-units undo-from-library import-ids; do git log -1 --format="%h $b" fix/$b; done
+for b in data-safety save-and-access import-identity accessibility accessibility-followup release-readiness browser-compat trait-cost-decimal unreadable-limits final-review stale-builder draft-costs trait-undo regroup-units undo-from-library import-ids undo-weapons; do git log -1 --format="%h $b" fix/$b; done
 git log -1 --format=%h feat/move-between-groups
 ```
 
@@ -17,7 +17,7 @@ Expected: `8d7d3d7`, then `2b72d42`, `c2639cc`, `74053a1`, `a41f5db`, `53aa705`,
 `fda99af`, `c6838ec`, `c8aa84b`, `f2fdf7c`,
 `20f84ba`, `4a11c9a`,
 `02d347a`, `337d3eb`, `3c2b470`,
-`8ba3a90`, `60fec72` (branch 17), `30a95fb` (branch 16). Branch 18 is on top of those. If `main` has moved, stop: the stack has to be brought up to date and tested again first.
+`8ba3a90`, `60fec72` (branch 17), `7339ec7` (branch 18), `30a95fb` (branch 16). Branch 19 is on top of those. If `main` has moved, stop: the stack has to be brought up to date and tested again first.
 
 ## 2. Read the changes, in this order
 
@@ -88,13 +88,16 @@ and `separate` in `_migrateState`.
 **Branch 18, `fix/undo-weapons`,** corrects 15, so publish 10 to 18 together. Look hardest at
 `_weaponAt`: which weapon of the saved unit one in the form is.
 
+**Branch 19, `fix/undo-own-costs`,** is one commit: `_libraryWas`, and `other` in an undo step.
+It can be left out: use branch 18 and its worktree, `undo-weapons`.
+
 **To stop earlier than branch 18,** use that branch and its worktree in steps 3 and 5:
 `browser-compat`, `trait-cost` or `unreadable-limits`. Whatever is above it isn't published.
 
 ## 3. Run the tests on the top of the stack
 
 ```bash
-cd ~/repos/laserstorm-force-builder-worktrees/undo-weapons
+cd ~/repos/laserstorm-force-builder-worktrees/undo-own-costs
 node --test tools/data_safety.test.js tools/import_identity.test.js tools/release.test.js
 npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install chromium
 node --test --test-concurrency=1 tools/ui.test.js tools/a11y.test.js tools/first_use.test.js
@@ -134,10 +137,10 @@ are read" has to be decided before merging branch 7.
 
 ## 5. Publish: one merge
 
-Merge the **top** branch once. It contains the other seventeen, so users never see a
+Merge the **top** branch once. It contains the other eighteen, so users never see a
 state in between.
 
-1. Push `fix/undo-weapons` and open one pull request from it into `main`.
+1. Push `fix/undo-own-costs` and open one pull request from it into `main`.
    Pushing it starts no release and no deployment.
 2. Wait for both jobs of the Tests workflow. It runs for the first time there.
 3. Merge with a merge commit, so that it can be undone in one step. Pages then

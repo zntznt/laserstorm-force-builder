@@ -30,6 +30,7 @@ The branches are stacked: each contains the ones above it.
 | 16 | `feat/move-between-groups` | A Move button takes a unit to another battle group with its quantity and transport |
 | 17 | `fix/import-ids` | A file in which two records share an id is refused, or its records are told apart if it is a full backup |
 | 18 | `fix/undo-weapons` | Corrections to 15: undo no longer gives a weapon the trait cost of one that was removed |
+| 19 | `fix/undo-own-costs` | Undo gives an unsaved unit its own trait costs back in two more cases: a copy whose saving was undone, and another tab's version in between |
 
 **Never merge 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the
@@ -163,8 +164,11 @@ Found later, and small:
   before, and the preview says so. Any other file is refused if two of its items share an id,
   and nothing is imported. The exception is two slots of one task force: the
   battle groups then use the second, as in the published version.
-- "Use this version" after a conflict between two tabs, followed by two undos, can give an
-  unsaved unit the list price of a trait instead of its own cost.
+- Right after a trait's price was changed during a conflict between two tabs, "Use this
+  version" and one undo show an unsaved unit at the other tab's list price instead of its own
+  cost. The next undo puts that right; saving the unit before that stores the list price.
+- A clone made after a trait edit gets the list price, not the original's own cost, when both
+  the cloning and that edit are undone. Which of the two is right hasn't been decided.
 - `compare_backup.js` treats ids as the app does: always text. The app never makes other
   ids. In a hand-made file with numbers as ids, the app drops the links from armies to
   task forces and from forces to armies. The tool reports that as changed points.
