@@ -303,6 +303,34 @@ test('a unit that was never saved gets a trait back at the undone cost', async (
   assert.deepEqual(await page.evaluate(() => currentBuilderTraits.map(t => t.slice(0, 2))), [['Zeal', 1]]);
   assert.equal(await page.inputValue('#b-name'), 'Newbies');
 });
+for (const edited of [false, true]) {
+  const how = edited ? 'an edited' : 'an unedited';
+  test(`${how} open unit is not saved over a restored backup`, async () => {
+    await openGuards();
+    if (edited) await page.fill('#b-speed', '9');
+    const backup = await page.evaluate(() => ({ ...state, customUnits: [{ ...state.customUnits[0], speed: 6 }] }));
+    await page.click('#tab-data');
+    await page.setInputFiles('#import-file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'laserstorm-army-builder', kind: 'full', version: 1, data: backup })) });
+    await page.click('#import-btn:enabled'); await page.click('#import-btn');
+    await page.click('#tab-builder');
+    assert.equal(await page.inputValue('#b-speed'), '6');
+    assert.equal(await offered(), edited);
+    await update();
+    assert.equal((await guards()).speed, 6);
+  });
+  test(`${how} open unit is not saved over what another tab saved`, async () => {
+    await openGuards();
+    if (edited) await page.fill('#b-speed', '9');
+    const other = await page.context().newPage();
+    await other.goto(page.url());
+    await other.evaluate(() => { state.customUnits[0].speed = 7; saveState(); });
+    await page.waitForFunction(() => state.customUnits[0].speed === 7);
+    assert.equal(await page.inputValue('#b-speed'), '7');
+    assert.equal(await offered(), edited);
+    await update();
+    assert.equal((await guards()).speed, 7);
+  });
+}
 test('undoing the first save of a unit leaves its form as a new unit', async () => {
   await openGuards();
   await page.evaluate(() => resetBuilder());

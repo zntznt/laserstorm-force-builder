@@ -3419,7 +3419,7 @@ function doImport(){
 
 let _beforeRestore = null;   // backup record to return to if the restore is undone
 function importFull(d, exportedAt){
-  const record = _loadBackupMeta();
+  const record = _loadBackupMeta(), { customUnits, customTraits } = state;
   _DATA_KEYS.forEach(k=>{ state[k] = d[k] || []; });
   // A backup may come from an older app version - run the same migrations a
   // legacy localStorage save would get, so the shape is current before saving.
@@ -3429,6 +3429,7 @@ function importFull(d, exportedAt){
   _markBackedUp(Date.parse(exportedAt) || null);   // what's here now is that file, as old as it is
   renderDataPage();
   _dataMsg("data-import-msg","success","Full backup imported. All data replaced.");
+  _syncBuilder(customUnits, customTraits);
 }
 
 function importFaction(d){
@@ -4056,7 +4057,7 @@ function _builderSaved(id) {
   _keptUnits.forEach(k=>{ if(k.editing === id) k.editing = null; });
   _showKeptUnit();
 }
-// The library was replaced under the open form, by an undo for example. Without
+// The library was replaced under the open form: undo, a restored backup, another tab. Without
 // this, Update Unit would save the replaced version over the one that came back.
 function _syncBuilder(oldUnits, oldTraits) {
   const clean = !_builderDirty();
@@ -10727,7 +10728,9 @@ window.addEventListener("storage", function(e) {
   if(_unsavedJSON) { _showUnsavedNotice(); return; }   // keep both: this tab's changes stay in memory only
   if(!_diskIsNewer()) return;                          // a late event; this tab already has it
   if(localStorage.getItem("ls_army_builder") === _uncopiedRaw) return;   // the damaged save, already dealt with
+  const { customUnits, customTraits } = state;
   loadState();
+  _syncBuilder(customUnits, customTraits);
   document.getElementById("import-notes-undo").style.display = "none";   // no longer true
   _undoStack.length = 0;
   _updateUndoBtn();
