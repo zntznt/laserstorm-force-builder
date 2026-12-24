@@ -19,7 +19,7 @@ The branches are stacked: each contains the ones above it.
 | 5 | `fix/accessibility-followup` | Corrections to 4 from a last independent review |
 | 6 | `fix/release-readiness` | Release workflow, tests in CI, corrected docs. No change to the app |
 | 7 | `fix/browser-compat` | Numbers typed in Firefox are no longer lost; "Skip to content" works in Chrome (broken by 4) |
-| 8 | `fix/trait-cost-decimal` | A custom trait's cost with a comma is refused instead of saved as another number |
+| 8 | `fix/trait-cost-decimal` | A custom trait's cost with a comma is refused instead of saved as another number; editing a trait's text no longer changes a unit's points |
 
 **Never merge 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the
@@ -106,6 +106,9 @@ target of an army that had 2000. `main` and branch 6 behave the same.
   "Enter a number with a dot, like 0.5." The saved cost stays, and so do the points of saved units.
   German Chrome loses a spelling that worked, and the field loses its up and down
   arrows. Costs already saved as 5 by mistake can't be told apart from real ones.
+- **A unit from a file with its own cost for a trait** keeps that cost, and its points,
+  when you edit only the trait's name or description (branch 8). Until then, any edit
+  gave it your cost without a word. Changing the trait's cost still reaches every unit.
 
 What the filter leaves is visible while you type. The exception is `1.500`: the
 field still shows it while 1 is used.
