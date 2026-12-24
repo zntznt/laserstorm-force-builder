@@ -18,6 +18,7 @@ The branches are stacked: each contains the ones above it.
 | 4 | `fix/accessibility` | Names, contrast, touch targets, status messages, unfinished units, file upload on every import |
 | 5 | `fix/accessibility-followup` | Corrections to 4 from a last independent review |
 | 6 | `fix/release-readiness` | Release workflow, tests in CI, corrected docs. No change to the app |
+| 7 | `fix/browser-compat` | Numbers typed in Firefox are no longer lost; "Skip to content" works in Chrome (broken by 4) |
 
 **Never merge 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the
@@ -44,6 +45,9 @@ The exact steps are in [REVIEW_SEQUENCE.md](REVIEW_SEQUENCE.md).
 - **Two open tabs** now follow each other. When one saves, the other's undo
   history is cleared.
 - **A damaged save** can be downloaded, but the app can't repair it.
+- **Firefox lost numbers** typed with a comma, letter or space: an army's target
+  was erased, a unit went back to its default size, a custom trait's cost became 0.
+  Values already lost can't be recovered.
 
 ## Left for the owner to decide
 
@@ -61,6 +65,47 @@ changed.
 - **First steps.** Nothing in the app explains unit, task force, army, or links
   to the guide.
 - **After a reload** the app opens an empty Unit Builder, not the list you were on.
+- **`1.500` means 1.5**, in every browser and in the version on `main`. As a
+  points target it becomes 1, and the old target is replaced. The app can't know
+  whether 1500 was meant, so nothing was changed.
+
+## How formatted numbers are read
+
+**Decide this before merging branch 7.** Its number fix (`759966c`) stops Firefox from
+losing values, but it also changes what some input means in Chrome.
+
+Measured in Chrome 153 and Firefox 159 set to English, typed and pasted, as the
+target of an army that had 2000. `main` and branch 6 behave the same.
+
+| Entered | Chrome before | Firefox before | Both with branch 7 |
+|---|---|---|---|
+| `1,500`, `1 500`, `1'500` | 1500 | target erased | 1500 |
+| `2,5` | 25 | target erased | 25 |
+| `1.500`, `2.5` | 1, 2 | 1, 2 | 1, 2 |
+| `1.500,00` | 1 | target erased | 1 |
+| `1.500.000` | 1 | target erased | Chrome 1; Firefox keeps 2000 |
+| `-500` | target erased | target erased | **500** |
+| `10-20` | target erased | target erased | **1020** |
+| `1e3` | 1 | 1 | **13** |
+
+- **Chrome set to German** reads a comma as a decimal sign. There `2,5` was 2 and is
+  now **25**, and `1,500` was 1 and is now **1500**. So the fix assumes that a comma
+  never marks a fraction in a whole-number field.
+- **Text composed by an input method** can't be stopped by the page, and the fix then
+  adds it again: composing `1,500` in Chrome saved **115150150015001500**. This was
+  simulated with developer tools. No real keyboard is known to do it, and phones
+  weren't tested. Ordinary typing and pasting are not affected.
+- **Dialogs.** Only the target on the army page keeps its saved value when the
+  browser can't read the new one. In Firefox, `1.500.000` in Edit Army, Edit Task
+  Force or Edit Force still removes the limit without a message, as before.
+- **Unit size and stats** drop the same characters. What still can't be read gives the
+  default, as before.
+- **A custom trait's cost** may be negative or a half, and keeps comma and minus.
+  `0,5` is 5 in English Chrome and 0.5 in German Chrome, before and after. Firefox
+  saved 0 and now asks for "a number, like 0.5". `1e3` was 1000 and is now 13.
+
+What the filter leaves is visible while you type. The exception is `1.500`: the
+field still shows it while 1 is used.
 
 ## Known and left as they are
 
@@ -85,11 +130,18 @@ so the reviewed version wasn't changed for them.
   a required check in the repository settings would prevent that; it is the
   owner's choice and nothing was changed there.
 - A release runs the data and import tests on its file, not the browser tests.
-- Tested in Chrome 153 and 159. In Firefox 159, only editing, deleting and the phone
-  navigation were tried. Not tested: Safari, real phones, a Mac, real screen readers,
-  a printer. With
-  a screen reader, check whether "Confirm: ..." and import results are read twice:
+- Tested in Chrome 153 and 159. In Firefox 151 and 159: building with the keyboard,
+  backup, restore, import, undo, two tabs, full storage and a damaged save, all on
+  branch 6. Not tested: Safari, real phones, a Mac, real screen readers, a printer.
+  With a screen reader, check whether "Confirm: ..." and import results are read twice:
   the app announces them, and some readers also read the changed or focused text.
+- **One test in `ui.test.js` fails in Playwright's Firefox**: "every page can be
+  reached and opened with Tab and Enter". On the last page it presses Tab past the end
+  and expects to come round to the top, as Chrome does. Playwright's Firefox never
+  gets there: 151 stays on the last control, 159 goes back to the last text field.
+  Both also do this on a page with only a link, a text field and a button, so it isn't
+  the app. Started from the top each time, all seven pages are reached. Not checked in
+  a normal Firefox window. CI runs these tests only in Chrome.
 - `tools/render_master.js` isn't part of CI: its output changes with every
   intended change to a card, so it stays a tool for comparing before and after.
 

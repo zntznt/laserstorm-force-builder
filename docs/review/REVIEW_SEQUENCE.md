@@ -1,6 +1,6 @@
 # Review sequence
 
-For the six stacked branches prepared in December 2026. Everything up to step 4
+For the seven stacked branches prepared in December 2026. Everything up to step 4
 is local and changes nothing. **Step 5 publishes to users.**
 
 ## 1. Check that nothing has moved
@@ -9,11 +9,11 @@ is local and changes nothing. **Step 5 publishes to users.**
 cd ~/repos/laserstorm-force-builder
 git fetch origin
 git log -1 --format=%h origin/main
-for b in data-safety save-and-access import-identity accessibility accessibility-followup; do git log -1 --format="%h $b" fix/$b; done
+for b in data-safety save-and-access import-identity accessibility accessibility-followup release-readiness; do git log -1 --format="%h $b" fix/$b; done
 ```
 
-Expected: `8d7d3d7`, then `2b72d42`, `c2639cc`, `74053a1`, `a41f5db`, `53aa705`. If `main` has
-moved, stop: the stack has to be brought up to date and tested again first.
+Expected: `8d7d3d7`, then `2b72d42`, `c2639cc`, `74053a1`, `a41f5db`, `53aa705`,
+`fda99af`. If `main` has moved, stop: the stack has to be brought up to date and tested again first.
 
 ## 2. Read the changes, in this order
 
@@ -26,6 +26,7 @@ git diff fix/save-and-access..fix/import-identity
 git diff fix/import-identity..fix/accessibility
 git diff fix/accessibility..fix/accessibility-followup
 git diff fix/accessibility-followup..fix/release-readiness
+git log -p --reverse fix/release-readiness..fix/browser-compat
 ```
 
 | Branch | Look hardest at |
@@ -36,11 +37,23 @@ git diff fix/accessibility-followup..fix/release-readiness
 | 4 | `_keepUnit`/`bringBackUnit`, `_afterPress`, `confirmBtn` |
 | 5 | `_afterPress` |
 | 6 | `.github/workflows/` and `tools/release.test.js` |
+| 7 | The `beforeinput` listener, `setArmyPtsLimit`, `saveCustomTrait` |
+
+Branch 7 is two separate fixes and this documentation:
+
+- `759966c` numbers typed in Firefox. **It has an open decision**: see "How formatted
+  numbers are read" in [RELEASE_CAVEATS.md](RELEASE_CAVEATS.md).
+- `3fc4a48` "Skip to content" in Chrome.
+
+They don't depend on each other. To publish without the first, run
+`git revert 759966c` on branch 7. That also removes `tools/firefox_fields.js`, so skip
+the Firefox step below, and take the number fix out of the caveats. To publish
+without both, use `fix/release-readiness` in steps 3 and 5.
 
 ## 3. Run the tests on the top of the stack
 
 ```bash
-cd ~/repos/laserstorm-force-builder-worktrees/release-readiness
+cd ~/repos/laserstorm-force-builder-worktrees/browser-compat
 node --test tools/data_safety.test.js tools/import_identity.test.js tools/release.test.js
 npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install chromium
 node --test --test-concurrency=1 tools/ui.test.js tools/a11y.test.js tools/first_use.test.js
@@ -49,6 +62,18 @@ APP_URL="file://$PWD/index.html" node tools/golden_master.js /tmp/points.json &&
 
 Use that Playwright version: it is the one CI uses. Another one brings another
 Chrome, and the two have already behaved differently once.
+
+**Firefox, by hand.** CI installs only Chrome, so it doesn't run this file:
+
+```bash
+npx playwright install firefox
+node --test tools/firefox_fields.js
+```
+
+Expected: 17 pass. That was measured with Firefox 151 and 159; this command installs
+155. To use a Playwright and a Firefox you already have, put
+`PLAYWRIGHT=<folder of the playwright package> FIREFOX=<path to its firefox>` in
+front of the second command. It has to be Playwright's own Firefox.
 
 ## 4. Try it with a copy of real data
 
@@ -60,21 +85,22 @@ Chrome, and the two have already behaved differently once.
 
 Then go through "Left for the owner to decide" in
 [RELEASE_CAVEATS.md](RELEASE_CAVEATS.md) and the open
-[rules and points questions](OPEN_RULES_QUESTIONS.md). None of them blocks a merge.
+[rules and points questions](OPEN_RULES_QUESTIONS.md). Only "How formatted numbers
+are read" has to be decided before merging branch 7.
 
 ## 5. Publish: one merge
 
-Merge the **top** branch once. It contains the other five, so users never see a
+Merge the **top** branch once. It contains the other six, so users never see a
 state in between.
 
-1. Push `fix/release-readiness` and open one pull request from it into `main`.
+1. Push `fix/browser-compat` and open one pull request from it into `main`.
    Pushing it starts no release and no deployment.
 2. Wait for both jobs of the Tests workflow. It runs for the first time there.
 3. Merge with a merge commit, so that it can be undone in one step. Pages then
    deploys.
 4. Open the live site, reload, and check that your own lists are there.
 
-In smaller steps, `main` may stop after branch 2, 3, 5 or 6. **Never after 1 or 4.**
+In smaller steps, `main` may stop after branch 2, 3, 5, 6 or 7. **Never after 1 or 4.**
 
 ## 6. If something is wrong
 
