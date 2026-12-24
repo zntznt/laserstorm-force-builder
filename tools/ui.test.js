@@ -181,6 +181,16 @@ test('a name refused for one trait is not held against the next one', async () =
   await page.evaluate(() => editCustomTrait('t1'));
   assert.deepEqual([await page.inputValue('#ct-name'), await page.isVisible('#ct-name-err'), await page.getAttribute('#ct-name', 'aria-invalid')], ['Fury', false, null]);
 });
+test('the trait picker shows what this unit pays for a trait', async () => {
+  const d = data();
+  d.customTraits = [{ id: 't1', name: 'Zeal', cost: 1, description: 'x', type: 'stand', reqs: [] }];
+  d.customUnits[0].standTraits = [['Zeal', 3, 'x']];
+  await open(1200, 900, d);
+  await page.evaluate(() => { editUnit('custom_1'); openTraitPicker('stand'); });
+  assert.equal(await pick('Zeal').locator('.trait-cost').textContent(), '+3 pts');
+  await pick('Zeal').locator('input').uncheck();   // what it would cost if chosen again
+  assert.equal(await pick('Zeal').locator('.trait-cost').textContent(), '+1 pts');
+});
 test('a trait from a file without a cost can still be edited', async () => {
   await editZeal(undefined);
   assert.equal(await page.inputValue(COST), '0');
@@ -331,6 +341,25 @@ for (const edited of [false, true]) {
     assert.equal((await guards()).speed, 7);
   });
 }
+test('unsaved work that was set aside follows a trait change, and its undo', async () => {
+  await openGuards();
+  await page.evaluate(() => resetBuilder());
+  await page.fill('#b-name', 'Newbies');
+  await page.evaluate(() => openTraitPicker('stand'));
+  await pick('Zeal').locator('input').check();
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => editUnit('custom_1'));   // sets Newbies aside
+  const kept = () => page.evaluate(() => _keptUnits[0].unit.standTraits.map(t => t.slice(0, 2)));
+  await setTrait('5', 'Fervour');
+  assert.deepEqual(await kept(), [['Fervour', 5]]);
+  await undo();
+  assert.deepEqual(await kept(), [['Zeal', 1]]);
+  await setTrait('5');
+  await page.click('[onclick="bringBackUnit()"]');
+  await page.evaluate(() => openTraitPicker('stand'));
+  await pick('Stubborn').locator('input').check();
+  assert.deepEqual(await page.evaluate(() => currentBuilderTraits.map(t => t.slice(0, 2)).sort()), [['Stubborn', 1], ['Zeal', 5]]);
+});
 test('undoing the first save of a unit leaves its form as a new unit', async () => {
   await openGuards();
   await page.evaluate(() => resetBuilder());

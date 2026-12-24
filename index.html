@@ -4079,7 +4079,7 @@ function _syncBuilder(oldUnits, oldTraits) {
   calculateBuilder();
   if(clean) _builderClean = _builderKey();
   // An older draft may come back only as a new unit, as after a save
-  _keptUnits.forEach(k=>{ if(k.editing && moved(k.editing)) k.editing = null; });
+  _keptUnits.forEach(k=>{ k.unit = renewed(k.unit); if(k.editing && moved(k.editing)) k.editing = null; });
   if(!editingUnitId || !moved(editingUnitId)) return;
   const unit = state.customUnits.find(u=>u.id===editingUnitId);
   if(unit) {
@@ -4279,7 +4279,8 @@ function refreshTraitPickerList() {
 
       const nameEl = document.createElement("div");
       nameEl.className = "trait-row-name";
-      const costStr = val[1]===0 ? "free" : (val[1]>0?"+":"")+val[1]+" pts";
+      const own = curTraits.find(t=>traitNameEq(t[0],val[0])), cost = own ? own[1]||0 : val[1];   // a unit from a file may have its own
+      const costStr = cost===0 ? "free" : (cost>0?"+":"")+cost+" pts";
       const utBadge = traitIsUnitTrait(val) ? `<span style="font-size:9px;background:#3949ab22;color:#9fa8da;border:1px solid #3949ab55;border-radius:8px;padding:0 4px;margin-left:4px;vertical-align:middle;font-weight:normal">Unit</span>` : "";
       nameEl.innerHTML = esc(val[0]) + `<span class="trait-cost">${costStr}</span>` + utBadge;
       info.appendChild(nameEl);
@@ -5286,6 +5287,7 @@ function saveCustomTrait() {
       // ...and the unit open in the builder, which isn't saved yet
       currentBuilderTraits = currentBuilderTraits.map(t => { const c = t.slice(); touch(c); return c; });
       builderWeapons.forEach(w => { w.traits = (w.traits||[]).map(t => { const c = t.slice(); touch(c); return c; }); });
+      _keptUnits.forEach(({ unit:u })=>{ [u, ...(u.weapons||[])].forEach(x=>(x.standTraits||x.traits||[]).forEach(touch)); });
       document.getElementById("b-traits-display").innerHTML = traitTipHTML(currentBuilderTraits, allStandTraits());
       renderWeaponRows();
       calculateBuilder();
