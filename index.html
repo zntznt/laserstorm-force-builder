@@ -1874,6 +1874,7 @@ function backupNudgeDismiss() {
 // be stored it stays in memory, a notice stays up, and the next save tries again.
 let _unsavedJSON = null;   // latest state that could not be stored, or null
 let _diskJSON = null;      // what this tab last read from or wrote to storage
+let _storeFailed = false;  // whether the latest attempt to store was refused
 // True when storage holds something this tab has never seen: another tab's work,
 // or a damaged save that couldn't be copied. Writing would erase it.
 function _diskIsNewer() {
@@ -1885,10 +1886,11 @@ function _store(json) {
   if (!_diskIsNewer()) {
     try { localStorage.setItem("ls_army_builder", json); _diskJSON = json; _unsavedJSON = null; } catch (e) {}
   }
+  _storeFailed = _unsavedJSON !== null;
   _showUnsavedNotice();
 }
 function _whyUnsaved() {
-  if (_uncopiedRaw !== null) return "damaged";
+  if (_uncopiedRaw !== null && localStorage.getItem("ls_army_builder") === _uncopiedRaw) return "damaged";
   if (_diskIsNewer()) return "tab";
   return localStorage.getItem(_RESCUE_KEY) ? "damaged" : "full";
 }
@@ -1903,13 +1905,14 @@ function _showUnsavedNotice() {
   }[why];
   document.getElementById("unsaved-use").style.display = why === "tab" ? "" : "none";
 }
-// Keep this tab's version. The other one becomes an undo step.
+// Keep this tab's version. The other one becomes an undo step first, so it can
+// still be had back even if this one doesn't fit yet.
 function useThisVersion() {
+  if (_unsavedJSON === null) return;
   const other = localStorage.getItem("ls_army_builder");
-  if (_unsavedJSON === null || other === null) return;
+  if (other !== null) { _undoStack.push(other); _updateUndoBtn(); }
   _diskJSON = other;
   _store(_unsavedJSON);
-  if (!_unsavedJSON) { _undoStack.push(other); _updateUndoBtn(); }
 }
 
 function saveState() {
@@ -3122,6 +3125,7 @@ function doExportFullBackup(){
 function _openExportModal(payload, title, summary, fnameBase){
   const json = JSON.stringify(payload, null, 2);
   _exportJSONStr = json;
+  _exportedFrom = _diskJSON;
   _exportFilename = `${fnameBase}-${new Date().toISOString().slice(0,10)}.json`;
   const ta = document.getElementById("export-json-text"); if(ta) ta.value = json;
   const ttl = document.getElementById("export-json-title"); if(ttl) ttl.textContent = title;
@@ -3140,8 +3144,9 @@ function _downloadText(text, fname, type){
 
 // Opening the export window saves nothing, so only call this once the JSON shown
 // there has really left it.
+let _exportedFrom = null;   // what was stored when the export window opened
 function _noteExported(json){
-  if(_diskIsNewer()) return;   // it lacks what another tab has saved
+  if(_diskIsNewer() || _diskJSON !== _exportedFrom) return;   // it lacks what another tab has saved
   try { if(JSON.parse(json).kind==="full") _markBackedUp(); } catch(e){}
 }
 
@@ -3400,9 +3405,10 @@ function _atomicImport(fn){
   const snapshot = JSON.stringify(state), history = _undoStack.slice();
   const stored = ["ls_army_builder", _BACKUP_KEY].map(k=>[k, localStorage.getItem(k)]);
   const unsaved = _unsavedJSON, disk = _diskJSON;
+  _storeFailed = false;
   try {
     const result = fn();
-    if(_unsavedJSON && _unsavedJSON !== unsaved) throw Object.assign(new Error("not stored"), { why:_whyUnsaved() });
+    if(_storeFailed) throw Object.assign(new Error("not stored"), { why:_whyUnsaved() });
     return result;
   }
   catch(e){
@@ -10322,6 +10328,8 @@ window.addEventListener("beforeunload", function(e) { if(_unsavedJSON) { e.preve
 window.addEventListener("storage", function(e) {
   if(e.key !== "ls_army_builder" || !e.newValue) return;
   if(_unsavedJSON) { _showUnsavedNotice(); return; }   // keep both: this tab's changes stay in memory only
+  if(!_diskIsNewer()) return;                          // a late event; this tab already has it
+  if(localStorage.getItem("ls_army_builder") === _uncopiedRaw) return;   // the damaged save, already dealt with
   loadState();
   _undoStack.length = 0;
   _updateUndoBtn();

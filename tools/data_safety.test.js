@@ -587,3 +587,66 @@ test('leaving the page warns only while something is unsaved', () => {
   addFaction(app, 'x'); assert.equal(leave(), false);
   disk.free = 0; addFaction(app, 'y'); assert.equal(leave(), true);
 });
+
+// ------------------------------------------------------- second review round
+test('"Use this version" keeps the other version undoable even when it does not fit yet', () => {
+  const { a, disk } = diverged();
+  disk.free = 0;
+  a.run("state.customFactions[0].description = 'x'.repeat(500); saveState(); useThisVersion()");
+  assert.equal(unsaved(a), true);
+  disk.free = Infinity;
+  addFaction(a, 'later');
+  const seen = [];
+  while (a.run('_undoStack.length')) { a.run('undoState()'); seen.push(factions(a.state()).join()); }
+  assert.ok(seen.includes('base,B work'), seen.join(' | '));
+});
+test('"Use this version" simply saves when the other version is gone', () => {
+  const { a, store } = diverged();
+  delete store[KEY];
+  a.run('useThisVersion()');
+  assert.deepEqual(factions(a.disk()), ['base', 'A work']);
+});
+test('importing exactly what is on screen is not called a success when it was not stored', () => {
+  const { a } = diverged();
+  const { schemaVersion, ...same } = a.state();
+  a.importFile('full', same);
+  assert.match(a.el('data-import-msg').innerHTML, /another tab/i);
+  assert.ok(!lastBackup(a));
+});
+test('a successful import can be undone back to work that was never stored', () => {
+  const disk = { free: Infinity }, app = boot({}, disk);
+  addFaction(app, 'stored');
+  disk.free = 0; addFaction(app, 'waiting'); disk.free = Infinity;
+  app.importFile('selection', bundleFor('selection'));
+  app.run('undoState()');
+  assert.deepEqual(factions(app.state()), ['stored', 'waiting']);
+});
+test('a damaged save that stays put does not make two tabs reload each other forever', () => {
+  const store = { [KEY]: CORRUPT }, disk = { free: 0 }, a = boot(store, disk), b = boot(store, disk);
+  for (const tab of [a, b]) {
+    tab.run('loads = 0; { const l = loadState; loadState = () => { loads++; l(); }; }');
+    tab.listeners.storage({ key: KEY, newValue: CORRUPT });
+    assert.equal(tab.run('loads'), 0);
+  }
+});
+test('a late event about a save this tab already has does not clear its undo history', () => {
+  const store = {}, app = boot(store);
+  addFaction(app, 'mine');
+  app.listeners.storage({ key: KEY, newValue: 'an older save' });
+  assert.equal(app.run('_undoStack.length'), 1);
+});
+test('a backup window opened before another tab saved does not count as a backup', () => {
+  const { a, b, save } = twoTabs();
+  save(a, b, 'x');
+  a.run('doExportFullBackup()');
+  save(b, a, 'newer');
+  a.run('downloadExportJSON()');
+  assert.ok(!lastBackup(a));
+});
+test('once another tab has replaced the damaged save, the notice names the other tab', () => {
+  const store = { [KEY]: CORRUPT }, app = boot(store, { free: 0 });
+  addFaction(app, 'waiting');
+  store[KEY] = JSON.stringify({ schemaVersion: 1, ...sample() });
+  app.listeners.storage({ key: KEY, newValue: store[KEY] });
+  assert.match(notice(app), /another tab/i);
+});
