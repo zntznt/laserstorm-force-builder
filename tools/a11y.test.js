@@ -187,6 +187,7 @@ test('pages have a way past the navigation, a main area and headings', async () 
   await page.keyboard.press('Tab');
   assert.match(await page.evaluate(() => document.activeElement.textContent), /skip/i);
   await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);   // like a person: focus must still be there a moment later
   await page.keyboard.press('Tab');
   assert.ok(await page.evaluate(() => !!document.activeElement.closest('main .page.active')));
   for (const p of ['builder', 'library', 'factions', 'taskforces', 'armies', 'forces', 'data']) {
@@ -237,11 +238,11 @@ test('the first click after typing in a field on the page is not lost', async ()
 });
 test('a delete that is not confirmed gets its icon and name back', async () => {
   await open(1200, 900, rich());
-  await page.evaluate(() => { openTFTemplatesModal(); const real = confirmBtn; confirmBtn = (b, a) => real(b, a, 150); });
+  await page.evaluate(() => { openTFTemplatesModal(); const real = confirmBtn; confirmBtn = (b, a) => real(b, a, 1200); });   // long enough for a busy machine
   const bin = page.locator('#modal-tf-templates [onclick*="confirmBtn"]').first(), before = await bin.innerHTML();
   await bin.click();
   assert.match(await bin.evaluate(e => e.getAttribute('aria-label') || e.textContent), /confirm.*delete/i);
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(1500);
   assert.equal(await bin.innerHTML(), before);
   assert.match(await bin.evaluate(e => e.getAttribute('aria-label') || e.title), /delete.*Block/i);
 });

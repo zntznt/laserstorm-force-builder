@@ -10642,7 +10642,7 @@ document.querySelectorAll(".modal-bg").forEach(mb=>{
 
 // A control used by keyboard (detail 0) keeps focus when its click redraws it.
 document.addEventListener("click", function(e) {
-  const el = e.detail===0 && e.target.closest("[onclick],input[id]");
+  const el = e.detail===0 && e.target.closest("[onclick]:not(.skip-link),input[id]");   // the skip link moves focus itself
   if(el) _returnFocus(el);
 }, true);
 
