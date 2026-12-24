@@ -63,7 +63,8 @@ nav{background:var(--surface-nav);border-bottom:2px solid var(--accent);display:
 .nav-tab.active{color:var(--accent-light);border-bottom-color:var(--accent)}
 .nav-label{overflow:hidden;max-width:0;opacity:0;margin-left:0;transition:max-width .22s ease,opacity .18s ease,margin-left .22s ease}
 .nav-tab:hover .nav-label,.nav-tab:focus-visible .nav-label,.nav-tab.active .nav-label{max-width:160px;opacity:1;margin-left:6px}
-@media(min-width:1400px){.nav-label{max-width:170px;opacity:1;margin-left:6px}.nav-tab{padding:10px 11px;letter-spacing:.5px}}
+@media(min-width:1180px){.nav-label{max-width:190px;opacity:1;margin-left:5px}.nav-tab{padding:10px 9px;letter-spacing:.4px}}
+@media(min-width:1180px) and (max-width:1399px){.nav-brand{font-size:19px;letter-spacing:.5px;padding:10px 8px 10px 14px}.nav-tab{padding:10px 6px;font-size:11px;letter-spacing:0}}
 .page{display:none;padding:20px;max-width:1200px;margin:0 auto}
 .page.active{display:block}
 .page:focus,#data-import-msg:focus{outline:none}
@@ -1901,8 +1902,8 @@ function _maybeShowBackupNudge() {
   const onDataPage = document.getElementById("page-data")?.classList.contains("active");
   el.style.display = (_hasContent() && m.saves >= m.nextNudgeAt && !onDataPage) ? "block" : "none";
 }
-function _markBackedUp() {   // user has a fresh backup -> reset the reminder baseline
-  _saveBackupMeta({ saves: 0, nextNudgeAt: _BACKUP_NUDGE_AT, lastBackupAt: Date.now() });
+function _markBackedUp(at=Date.now()) {   // user has a fresh backup -> reset the reminder baseline
+  _saveBackupMeta({ saves: 0, nextNudgeAt: _BACKUP_NUDGE_AT, lastBackupAt: at });
   const el = document.getElementById("backup-nudge"); if (el) el.style.display = "none";
   renderDataOverview();
 }
@@ -1982,12 +1983,16 @@ function undoState() {
   _slotAssignedMap = null;
   if (!_undoStack.length) return;
   const prev = _undoStack.pop();
+  const undoesRestore = _beforeRestore && _beforeRestore.step === prev;
+  const record = undoesRestore ? _beforeRestore.record : _loadBackupMeta();
+  if(undoesRestore) _beforeRestore = null;
   let saved;
   try { saved = _cleanBundle(JSON.parse(prev)); }   // before writing: never store what we can't read
   catch (e) { _updateUndoBtn(); showToast("That change can't be undone."); return; }
   _store(prev);
   _DATA_KEYS.forEach(k => { state[k] = saved[k] || []; });
   _migrateState();
+  _saveBackupMeta(Object.assign({}, record, { saves:(record.saves||0)+(undoesRestore ? 0 : 1) }));   // an undo is a change too
   _updateUndoBtn();
   _rerenderCurrentPage();
   _showUndoToast();
@@ -3272,6 +3277,7 @@ function onImportFileChange(ev, where="import"){
   if(!file) return;
   const reader = new FileReader();
   reader.onload = e => {
+    if(!e.target.result.trim()) { _dataMsg(where==="import" ? "data-import-msg" : where+"-msg","error","That file is empty."); return; }
     document.getElementById(where+"-text").value = e.target.result;
     ({ "import":onImportTextChange, "import-army":onImportArmyTextChange, "import-tf":onImportTFTextChange, "import-force":onImportForceTextChange })[where]();
   };
@@ -3382,7 +3388,7 @@ function doImport(){
     }
   }
   try {
-    if(payload.kind==="full") _atomicImport(()=>importFull(payload.data));
+    if(payload.kind==="full") _atomicImport(()=>importFull(payload.data, payload.exportedAt));
     else if(payload.kind==="selection") _atomicImport(()=>importSelection(payload.data));
     else _atomicImport(()=>importFaction(payload.data));
     document.getElementById("data-import-msg").focus();   // the button just used is disabled or gone
@@ -3392,13 +3398,16 @@ function doImport(){
   }
 }
 
-function importFull(d){
+let _beforeRestore = null;   // backup record to return to if the restore is undone
+function importFull(d, exportedAt){
+  const record = _loadBackupMeta();
   _DATA_KEYS.forEach(k=>{ state[k] = d[k] || []; });
   // A backup may come from an older app version - run the same migrations a
   // legacy localStorage save would get, so the shape is current before saving.
   _migrateState();
   saveState();
-  _markBackedUp();   // they restored from a file they have -> no immediate loss risk
+  _beforeRestore = { step:_undoStack.at(-1), record };
+  _markBackedUp(Date.parse(exportedAt) || null);   // what's here now is that file, as old as it is
   renderDataPage();
   _dataMsg("data-import-msg","success","Full backup imported. All data replaced.");
 }
@@ -3834,6 +3843,8 @@ function openImportArmyModal() {
 
 let _importArmyDebounce = null;
 function onImportArmyTextChange() {
+  _pendingImport = null;   // never import what is no longer in the box
+  document.getElementById("import-army-btn").disabled = true;
   clearTimeout(_importArmyDebounce);
   _importArmyDebounce = setTimeout(_parseImportArmyText, 120);
 }
@@ -3983,33 +3994,50 @@ function setEditMode(unit) {
 
 // ── Unfinished units ────────────────────────────────────────────────────────
 // Whatever replaces a half-built unit (another class, New Unit, Edit, Clone,
-// Reset) keeps it first and offers it back, instead of asking every time.
+// Reset, or bringing back another one) keeps it first and offers it back,
+// instead of asking every time. None of them pushes another out.
 let _builderClean = null;      // the form as last opened, saved or reset
 let _classDefaults = null;     // what the class itself filled in
 let _builderClass = "inf";     // class before the select changed
-let _keptUnit = null;
-const _builderKey = () => JSON.stringify(gatherBuilderUnit());
-const _classPart = () => { const { name, description, faction, class:c, allowedRoles, ...rest } = gatherBuilderUnit(); return JSON.stringify(rest); };
+let _formId = 0;               // one per unit worked on; a class change stays with it
+let _keptUnits = [];           // {unit, editing, formId, why}, latest last
+// Read with the class the form was filled for: the select may already show the
+// next one, and the class decides the smallest size.
+const _builderKey = () => JSON.stringify(gatherBuilderUnit(_builderClass));
+const _classPart = () => { const { name, description, faction, class:c, allowedRoles, ...rest } = gatherBuilderUnit(_builderClass); return JSON.stringify(rest); };
 const _builderDirty = () => _builderClean !== null && _builderKey() !== _builderClean;
-function _keepUnit(why) {
-  _keptUnit = { unit:Object.assign(gatherBuilderUnit(), { class:_builderClass }), editing:editingUnitId };
-  const name = _keptUnit.unit.name;
-  document.getElementById("builder-kept-text").textContent = why(name==="Unnamed Unit" ? "your unit" : name);
-  document.getElementById("builder-kept").style.display = "";
-}
-function _dropKeptUnit() {
-  _keptUnit = null;
-  document.getElementById("builder-kept").style.display = "none";
+function _keptEntry(why) { return { unit:gatherBuilderUnit(_builderClass), editing:editingUnitId, formId:_formId, why }; }
+function _keepUnit(why) { _keptUnits.push(_keptEntry(why)); _showKeptUnit(); }
+function _showKeptUnit() {
+  const kept = _keptUnits.at(-1), more = _keptUnits.length-1;
+  document.getElementById("builder-kept").style.display = kept ? "" : "none";
+  if(!kept) return;
+  const name = kept.unit.name==="Unnamed Unit" ? "the unit without a name" : kept.unit.name;
+  document.getElementById("builder-kept-text").textContent = kept.why(name)+(more ? ` ${more} more can be brought back after it.` : "");
 }
 function bringBackUnit() {
-  const { unit, editing } = _keptUnit;
+  const { unit, editing, formId } = _keptUnits.pop();
+  // To the far end, so pressing the button again walks through all of them
+  // - unless it is only what a class change left of this same unit.
+  const leftover = formId===_formId && _classPart()===_classDefaults;
+  if(_builderDirty() && !leftover) _keptUnits.unshift(_keptEntry(n=>`You brought back another unit. Not saved yet: ${n}.`));
   _fillBuilder(Object.assign({}, unit, { name:unit.name==="Unnamed Unit" ? "" : unit.name }));
   setEditMode(state.customUnits.find(u=>u.id===editing) || null);
-  _dropKeptUnit();
+  _formId = formId;
+  _builderClean = "";   // unfinished until it is saved
+  _showKeptUnit();
   document.getElementById("b-name").focus();
 }
+// After a save: what the same unit left behind along the way is settled, and an
+// older draft of it may come back only as a new unit, never over this version.
+function _builderSaved(id) {
+  _builderClean = _builderKey();
+  _keptUnits = _keptUnits.filter(k=>k.formId !== _formId);
+  _keptUnits.forEach(k=>{ if(k.editing === id) k.editing = null; });
+  _showKeptUnit();
+}
 function resetBuilder() {
-  if(_builderDirty()) _keepUnit(n=>`The form was cleared. ${n} wasn't saved.`);
+  if(_builderDirty()) _keepUnit(n=>`The form was cleared. Not saved: ${n}.`);
   document.getElementById("b-name").value = "";
   document.getElementById("b-description").value = "";
   document.getElementById("b-class").value = "inf";
@@ -4021,21 +4049,16 @@ function resetBuilder() {
   builderWeapons = [];
   setEditMode(null);
   _applyClass();
+  _formId++;
   _builderClean = _builderKey();
 }
 
 function onClassChange() {
   const lost = _classPart() !== _classDefaults;
   if(lost) _keepUnit(n=>`Changing the class cleared the stats, traits and weapons of ${n}.`);
-  const untouched = !lost && !_builderDirtyBesidesClass();
+  const untouched = !lost && !_builderDirty();
   _applyClass();
   if(untouched) _builderClean = _builderKey();
-}
-// True if anything the class doesn't fill in was changed
-function _builderDirtyBesidesClass() {
-  const now = gatherBuilderUnit();
-  now.class = _builderClass;
-  return JSON.stringify(now) !== _builderClean;
 }
 function _applyClass() {
   const cls = document.getElementById("b-class").value;
@@ -4326,10 +4349,9 @@ function applyTraitsLive() {
 
 function closeTraitModal() { closeModal("modal-traits"); }
 
-function gatherBuilderUnit() {
+function gatherBuilderUnit(cls = document.getElementById("b-class").value) {
   const standTraits = currentBuilderTraits.slice();
   const weapons = builderWeapons.map(w => ({...w, traits:(w.traits||[]).slice()}));
-  const cls = document.getElementById("b-class").value;
   const ci = CLASS_INFO[cls] || CLASS_INFO.inf;
   const minSize = (cls==="sh"||cls==="beh") ? 1 : 2;
   const rawSize = parseInt(document.getElementById("b-unit-size")?.value) || ci.size;
@@ -4489,7 +4511,7 @@ function saveToLibrary(rename=false) {
         (state.armies||[]).forEach(a => (a.battleGroups||[]).forEach(bg => (bg.entries||[]).forEach(e=>{ if(e.unitId===unit.id) delete e.transport; })));
       }
       setEditMode(unit);
-      _builderClean = _builderKey();
+      _builderSaved(unit.id);
       saveState();
       renderAll();
       flashBtn("b-save-btn","Saved!");
@@ -4500,7 +4522,7 @@ function saveToLibrary(rename=false) {
   unit.id = "custom_"+uid();
   state.customUnits.push(unit);
   setEditMode(unit);
-  _builderClean = _builderKey();
+  _builderSaved(unit.id);
   saveState();
   flashBtn("b-save-btn","Saved to Library!");
 }
@@ -5542,9 +5564,11 @@ function _unitUse(id) {
   const uses = list => (list||[]).some(x=>x.unitId===id || x.transport===id);
   const tfs = state.taskForces.filter(tf=>uses(tf.units)), ids = new Set(tfs.map(tf=>tf.id));
   const armies = state.armies.filter(a=>(a.taskForceIds||[]).some(t=>ids.has(t)) || (a.battleGroups||[]).some(bg=>uses(bg.entries)));
-  return [..._count(tfs.length,"task force"), ..._count(armies.length,"army","armies")].join(" and ");
+  const templates = (state.tfTemplates||[]).filter(t=>uses(t.units));
+  return [..._count(tfs.length,"task force"), ..._count(armies.length,"army","armies"), ..._count(templates.length,"template")].join(", ");
 }
 const _tfUse = id => _count(state.armies.filter(a=>(a.taskForceIds||[]).includes(id)).length,"army","armies").join("");
+const _armyUse = id => _count((state.expeditionaryForces||[]).filter(f=>(f.armyGroups||[]).some(g=>(g.armyIds||[]).includes(id))).length,"expeditionary force").join("");
 const _askDelete = use => use ? `Used in ${use}. Delete?` : undefined;
 const _toastDeleted = (name, use) => showToast(`Deleted ${name}.${use ? ` It was used in ${use}.` : ""} Undo brings it back.`);
 function deleteCustomUnit(id) {
@@ -5592,9 +5616,10 @@ function cloneUnit(id) {
 function editUnit(id) {
   const unit = state.customUnits.find(u=>u.id===id);
   if(!unit) return;
-  if(_builderDirty()) _keepUnit(n=>`You opened another unit. ${n} wasn't saved.`);
+  if(_builderDirty()) _keepUnit(n=>`You opened another unit. Not saved: ${n}.`);
   _fillBuilder(unit);
   setEditMode(unit);
+  _formId++;
   _builderClean = _builderKey();
   showPage("builder");
 }
@@ -5834,6 +5859,7 @@ function goCreateUnitForFaction(factionId) {
   showPage("builder");
   const el = document.getElementById("b-faction");
   if(el) { el.value = factionId; builderFactionPrev = factionId; calculateBuilder(); }
+  _builderClean = _builderKey();   // the faction was filled in for the user
 }
 
 function _refreshFactionPage() {
@@ -7155,6 +7181,8 @@ function openImportTFModal() {
 let _pendingTFImport = null;
 let _importTFDebounce = null;
 function onImportTFTextChange() {
+  _pendingTFImport = null;   // never import what is no longer in the box
+  document.getElementById("import-tf-btn").disabled = true;
   clearTimeout(_importTFDebounce);
   _importTFDebounce = setTimeout(_parseImportTFText, 120);
 }
@@ -8518,7 +8546,7 @@ function renderArmyDetail() {
         <button class="trait-edit-btn" onclick="exportArmy('${army.id}')"><i aria-hidden="true" class="fa-solid fa-share-nodes"></i> Export</button>
         ${state.armies.length >= 2 ? `<button class="trait-edit-btn" onclick="openCompareArmiesModal('${army.id}')"><i aria-hidden="true" class="fa-solid fa-code-compare"></i> Compare</button>` : ""}
         <button class="trait-edit-btn" onclick="openEditArmyModal('${army.id}')"><i aria-hidden="true" class="fa-solid fa-pen"></i> Edit</button>
-        <button class="trait-edit-btn" style="border-color:#8b000066;color:#ef5350;background:#2a0a0a" onclick="confirmBtn(this,()=>deleteArmy('${army.id}'))"><i aria-hidden="true" class="fa-solid fa-trash"></i> Delete</button>
+        <button class="trait-edit-btn" style="border-color:#8b000066;color:#ef5350;background:#2a0a0a" onclick="confirmBtn(this,()=>deleteArmy('${army.id}'),5000,_askDelete(_armyUse('${army.id}')))"><i aria-hidden="true" class="fa-solid fa-trash"></i> Delete</button>
       </div>
     </div>
     ${armyIconPickerHTML}
@@ -9431,6 +9459,7 @@ function saveArmy() {
 }
 
 function deleteArmy(id) {
+  const use = _armyUse(id), name = (state.armies.find(a=>a.id===id)||{}).name;
   state.armies = state.armies.filter(a=>a.id!==id);
   const wasActive = currentArmyId === id;
   if(wasActive) currentArmyId = null;
@@ -9439,6 +9468,7 @@ function deleteArmy(id) {
     ag.armyIds = (ag.armyIds||[]).filter(aid=>aid!==id);
   }));
   saveState();
+  _toastDeleted(name, use);
   if(wasActive) {
     const lv = document.getElementById("army-list-view");
     const dv = document.getElementById("army-detail-view");
@@ -10451,6 +10481,8 @@ function openImportForceModal() {
 let _pendingForceImport = null;
 let _importForceDebounce = null;
 function onImportForceTextChange() {
+  _pendingForceImport = null;   // never import what is no longer in the box
+  document.getElementById("import-force-btn").disabled = true;
   clearTimeout(_importForceDebounce);
   _importForceDebounce = setTimeout(_parseImportForceText, 120);
 }
@@ -10565,7 +10597,7 @@ document.addEventListener("mousedown", function(e) {
   if(pop && pop.style.display !== "none" && !pop.contains(e.target)) closeLibQuickAddPopover();
 });
 
-window.addEventListener("beforeunload", function(e) { if(_unsavedJSON || _builderDirty()) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", function(e) { if(_unsavedJSON || _builderDirty() || _keptUnits.length) { e.preventDefault(); e.returnValue = ""; } });
 
 // Another tab saved: take its data, or this tab's next save would erase it.
 // Undo steps from before that point would erase it too, so they are dropped.

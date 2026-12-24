@@ -183,3 +183,123 @@ test('editing a trait for both stands and weapons keeps it for both', async () =
   const t = (await saved()).customTraits[0];
   assert.deepEqual([t.type, t.cost], ['both', 2]);
 });
+
+// ------------------------------------------------- second review: keeping units
+const back = () => page.click('#builder-kept button');
+const name = () => page.inputValue('#b-name');
+const newUnit = async () => { await page.click('#tab-library'); await page.click('#page-library [onclick*="resetBuilder()"]'); };
+
+test('a one-stand unit comes back with one stand and the same price', async () => {
+  const d = data();
+  d.customUnits.push(unit('custom_3', 'Colossus', { class: 'sh', mobility: 'track', customSize: 1, saveNumber: 3, weapons: [{ name: 'Gun', mode: 'at', type: 'p', range: 5, shots: 2, impact: 3, traits: [] }] }));
+  await open(1200, 900, d);
+  const price = () => page.evaluate(() => calcPoints(state.customUnits.find(u => u.id === 'custom_3')).unitPts);
+  const before = await price();
+  await page.evaluate(() => editUnit('custom_3'));
+  await page.selectOption('#b-class', 'inf');
+  await back();
+  await page.click('#b-save-btn');
+  assert.equal(await price(), before);
+  assert.equal((await saved()).customUnits[2].customSize, 1);
+});
+test('wandering through classes never loses the unit it started from', async () => {
+  for (const tweak of [false, true]) {
+    await open(1200, 900);
+    await draft();
+    for (const c of ['beh', 'sh', 'cav']) { await page.selectOption('#b-class', c); if (tweak) await page.fill('#b-aim', '3'); }
+    await page.selectOption('#b-class', 'inf');
+    for (let i = 0; i < 6 && await name() + (await form())[4] !== 'Half Done2'; i++) await back();
+    assert.deepEqual(await form(), DRAFT);
+  }
+});
+test('bringing one unit back keeps the one it replaces', async () => {
+  await page.fill('#b-name', 'Alpha');
+  await newUnit();
+  await page.fill('#b-name', 'Bravo');
+  for (const expected of ['Alpha', 'Bravo', 'Alpha']) { await back(); assert.equal(await name(), expected); }
+});
+test('an older draft can no longer overwrite a version saved since', async () => {
+  await open(1200, 900, data());
+  await page.evaluate(() => editUnit('custom_1'));
+  await page.fill('#b-speed', '9');
+  await page.evaluate(() => editUnit('custom_2'));
+  await page.evaluate(() => editUnit('custom_1'));
+  await page.fill('#b-aim', '2');
+  await page.click('#b-save-btn');
+  await back();
+  assert.equal(await page.inputValue('#b-speed'), '9');
+  await page.click('#b-save-btn');
+  const u = (await saved()).customUnits;
+  assert.deepEqual([u.length, u[0].speed, u[0].aim], [2, 4, 2]);
+});
+test('saving what a class change left closes its notice', async () => {
+  await draft();
+  await page.selectOption('#b-class', 'ac');
+  await page.click('#b-save-btn');
+  assert.ok(!await page.isVisible('#builder-kept'));
+});
+test('an empty form is never treated as unfinished work', async () => {
+  await open(1200, 900, data());
+  const quiet = async () => { assert.equal(await page.evaluate(() => _builderDirty()), false); assert.ok(!await page.isVisible('#builder-kept')); };
+  await page.evaluate(() => goCreateUnitForFaction('fac_1')); await quiet();
+  await page.evaluate(() => goCreateUnitForFaction('fac_1')); await quiet();
+  for (const c of ['beh', 'inf', 'sh', 'cav']) { await page.selectOption('#b-class', c); await quiet(); }
+});
+test('leaving also warns about a unit waiting to be brought back', async () => {
+  await page.fill('#b-name', 'Alpha');
+  await newUnit();
+  assert.equal(await page.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true }))), true);
+});
+
+// --------------------------------------------------- second review: honest status
+const status = async () => { await page.click('#tab-builder'); await page.click('#tab-data'); return page.textContent('#data-backup-status'); };
+test('restoring an old file shows its own date, and undoing that brings the old status back', async () => {
+  await open(1200, 900, data());
+  await page.evaluate(() => { _markBackedUp(); saveState(); saveState(); });
+  const before = await status();
+  assert.match(before, /2 changes since/);
+  await page.setInputFiles('#import-file', file('full', { armies: [] }, { exportedAt: '2025-03-04T10:00:00Z' }));
+  await page.click('#import-btn:enabled'); await page.click('#import-btn');
+  assert.match(await status(), /2025.*no changes since/);
+  await page.click('#nav-undo-btn');
+  const after = await status();
+  assert.equal(after.replace(/\d+ changes?/, ''), before.replace(/\d+ changes?/, ''));
+  assert.match(after, /[23] changes since/);
+});
+test('an undo counts as a change since the last backup', async () => {
+  await open(1200, 900, data());
+  await page.evaluate(() => { state.armies[0].name = 'x'; saveState(); _markBackedUp(); });
+  await page.click('#nav-undo-btn');
+  assert.match(await status(), /1 change since/);
+});
+test('deleting says so for templates and expeditionary forces too', async () => {
+  const d = data();
+  d.tfTemplates = [{ id: 'tft_1', name: 'Block', tfType: 'infantry', units: [{ unitId: 'custom_1', role: 'core', unitType: 'unit', quantity: 2 }] }];
+  await open(1200, 900, d);
+  await page.click('#tab-library');
+  const unitDel = page.locator('[onclick*="deleteCustomUnit(\'custom_1\')"]').first();
+  await unitDel.click(); assert.match(await unitDel.textContent(), /1 template/);
+  await page.evaluate(() => { showPage('armies'); selectArmy('army_1'); });
+  const armyDel = page.locator('[onclick*="deleteArmy(\'army_1\')"]').first();
+  await armyDel.click(); assert.match(await armyDel.textContent(), /1 expeditionary force/);
+});
+test('an empty file is reported, and Import never acts on text that was replaced', async () => {
+  await open(1200, 900, data());
+  await page.evaluate(() => { showPage('armies'); openImportArmyModal(); });
+  await page.setInputFiles('#import-army-file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('') });
+  await page.waitForFunction(() => /empty/i.test(document.getElementById('import-army-msg').textContent));
+  await page.setInputFiles('#import-army-file', file('army', { army: { name: 'First one' } }));
+  await page.waitForSelector('#import-army-btn:enabled');
+  await page.evaluate(() => { const t = document.getElementById('import-army-text'); t.value = '{'; onImportArmyTextChange(); document.getElementById('import-army-btn').click(); doImportArmy(); });
+  assert.equal((await saved()).armies.length, 2);
+});
+test('page names show in the navigation at common laptop widths, on one row, with Undo', async () => {
+  for (const width of [1200, 1280, 1366, 1440]) {
+    await open(width, 800, data());
+    await page.evaluate(() => { saveState(); });
+    await page.waitForTimeout(300);
+    const cut = await page.evaluate(() => [...document.querySelectorAll('.nav-label')].filter(e => e.offsetWidth < 15 || e.scrollWidth > e.offsetWidth + 1).map(e => e.textContent));
+    assert.deepEqual(cut, [], `${width}px`);
+    assert.ok(await page.evaluate(() => document.querySelector('nav').offsetHeight) < 60, `${width}px wraps`);
+  }
+});
