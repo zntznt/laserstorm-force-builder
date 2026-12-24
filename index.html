@@ -2928,7 +2928,13 @@ function showPage(p) {
   document.getElementById("tab-"+p).classList.add("active");
   document.getElementById("tab-"+p).setAttribute("aria-current","page");
   document.title = `${document.querySelector(`#tab-${p} .nav-label`).textContent} - LaserStorm Force Builder`;
-  document.getElementById("tab-"+p).scrollIntoView({block:"nearest",inline:"nearest"});   // the strip scrolls on phones
+  // Bring the tab into view on phones, where the strip scrolls. Not with
+  // scrollIntoView: in some Chrome versions that also moves where Tab starts,
+  // and the skip link would be passed over.
+  const strip = document.querySelector(".nav-tabs"), tab = document.getElementById("tab-"+p);
+  const left = tab.offsetLeft - strip.offsetLeft, right = left + tab.offsetWidth;
+  if(left < strip.scrollLeft) strip.scrollLeft = left;
+  else if(right > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = right - strip.clientWidth;
   if(!wasOpen) window.scrollTo(0,0);
   if(p==="library") renderLibrary();
   if(p==="factions") {
