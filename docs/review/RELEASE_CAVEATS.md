@@ -20,6 +20,7 @@ The branches are stacked: each contains the ones above it.
 | 6 | `fix/release-readiness` | Release workflow, tests in CI, corrected docs. No change to the app |
 | 7 | `fix/browser-compat` | Numbers typed in Firefox are no longer lost; "Skip to content" works in Chrome (broken by 4) |
 | 8 | `fix/trait-cost-decimal` | A custom trait's cost with a comma is refused instead of saved as another number; editing a trait's text no longer changes a unit's points |
+| 9 | `fix/unreadable-limits` | A limit the browser can't read no longer removes the saved one |
 
 **Never merge 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the
@@ -96,9 +97,10 @@ target of an army that had 2000. `main` and branch 6 behave the same.
   adds it again: composing `1,500` in Chrome saved **115150150015001500**. This was
   simulated with developer tools. No real keyboard is known to do it, and phones
   weren't tested. Ordinary typing and pasting are not affected.
-- **Dialogs.** Only the target on the army page keeps its saved value when the
-  browser can't read the new one. In Firefox, `1.500.000` in Edit Army, Edit Task
-  Force or Edit Force still removes the limit without a message, as before.
+- **Dialogs.** Up to branch 8, a limit the browser can't read (`1.500.000` in Firefox, a
+  lone `.` in Chrome) in Edit Army, Edit Task Force, Edit Force or a trait's stack cap
+  removes the saved limit without a message. Branch 9 refuses it, says so at the field
+  and keeps the saved one. An empty field still means no limit.
 - **Unit size and stats** drop the same characters. What still can't be read gives the
   default, as before.
 - **A custom trait's cost** may be negative or a half. On branch 7, `0,5` is still 5 in

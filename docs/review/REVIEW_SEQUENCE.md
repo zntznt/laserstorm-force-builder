@@ -58,6 +58,10 @@ branch 7's number fix, so don't revert `759966c` under it. The optional
 `prototype/strict-whole-numbers` changes the same lines: using both means resolving
 small conflicts in `index.html` and `tools/firefox_fields.js`.
 
+**Branch 9, `fix/unreadable-limits`,** is one commit on top of branch 8, with worktree
+`unreadable-limits`. With it, `tools/firefox_fields.js` has 18 tests. The prototype
+replaces the fields it repairs, so leave it out if you adopt the prototype.
+
 ## 3. Run the tests on the top of the stack
 
 ```bash

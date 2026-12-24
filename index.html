@@ -1028,7 +1028,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
     </div>
     <div class="form-group" style="margin-bottom:16px">
       <label>Points Limit <span style="font-size:10px;color:#8b949e;font-weight:normal">(optional)</span></label>
-      <input type="number" id="tf-points-limit" min="0" step="5" placeholder="e.g. 500" style="width:140px">
+      <input type="number" id="tf-points-limit" min="0" step="5" placeholder="e.g. 500" style="width:140px" oninput="clearFieldErr('tf-points-limit')"><span class="field-error" id="tf-points-limit-err"></span>
     </div>
     <div class="form-group" style="margin-bottom:16px">
       <label>Description <span style="font-size:10px;color:#8b949e;font-weight:normal">(optional)</span></label>
@@ -1211,7 +1211,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
       </div>
       <div class="form-group">
         <label>Points Limit <span style="font-size:10px;color:#8b949e;font-weight:normal">(optional)</span></label>
-        <input type="number" id="army-points-limit" min="0" step="50" placeholder="e.g. 1500" style="width:100px">
+        <input type="number" id="army-points-limit" min="0" step="50" placeholder="e.g. 1500" style="width:100px" oninput="clearFieldErr('army-points-limit')"><span class="field-error" id="army-points-limit-err"></span>
       </div>
     </div>
     <div class="form-group" style="margin-bottom:12px">
@@ -1328,7 +1328,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
       </div>
       <div class="form-group">
         <label>Points Budget <span style="font-size:10px;color:#8b949e;font-weight:normal">(optional)</span></label>
-        <input type="number" id="force-points-target" min="0" step="500" placeholder="e.g. 15000" style="width:100%">
+        <input type="number" id="force-points-target" min="0" step="500" placeholder="e.g. 15000" style="width:100%" oninput="clearFieldErr('force-points-target')"><span class="field-error" id="force-points-target-err"></span>
       </div>
     </div>
     <div class="form-group" style="margin-bottom:16px">
@@ -1521,7 +1521,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
         </div>
         <div id="ct-stackcap-row" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border-subtle)">
           <label>Stack cap <span style="color:var(--text-faint);font-size:10px;text-transform:none;letter-spacing:0">(optional)</span></label>
-          <input type="number" id="ct-stackcap" min="2" step="1" placeholder="Unlimited" style="width:120px">
+          <input type="number" id="ct-stackcap" min="2" step="1" placeholder="Unlimited" style="width:120px" oninput="clearFieldErr('ct-stackcap')"><span class="field-error" id="ct-stackcap-err"></span>
         </div>
       </div>
       <div id="ct-unit-trait-row" style="background:var(--surface-raised);border:1px solid var(--border-default);border-radius:6px;padding:10px 14px;margin-bottom:16px">
@@ -5089,7 +5089,7 @@ function setCustomTraitReqPills(reqs) {
 
 function openCustomTraitModal() {
   editingCustomTraitId = null;
-  clearFieldErr("ct-name"); clearFieldErr("ct-cost");
+  clearFieldErr("ct-name"); clearFieldErr("ct-cost"); clearFieldErr("ct-stackcap");
   document.getElementById("ct-name").value = "";
   document.getElementById("ct-cost").value = "1";
   document.getElementById("ct-type").value = "stand";
@@ -5127,7 +5127,7 @@ function updateReqTraitDropdown() {
 function toggleStackCap() {
   const on = document.getElementById("ct-stackable").checked;
   document.getElementById("ct-stackcap-row").style.display = on ? "" : "none";
-  if(!on) document.getElementById("ct-stackcap").value = "";
+  if(!on) { document.getElementById("ct-stackcap").value = ""; clearFieldErr("ct-stackcap"); }
 }
 
 function editCustomTrait(id) {
@@ -5136,7 +5136,7 @@ function editCustomTrait(id) {
   editingCustomTraitId = id;
   document.getElementById("ct-name").value = t.name;
   document.getElementById("ct-cost").value = t.cost||0;
-  clearFieldErr("ct-cost");
+  clearFieldErr("ct-cost"); clearFieldErr("ct-stackcap");
   // Traits for both can come from a shared file; the form offers it only for those
   const typeEl = document.getElementById("ct-type");
   if(t.type==="both" && ![...typeEl.options].some(o=>o.value==="both")) typeEl.add(new Option("Stand and Weapon","both"));
@@ -5160,7 +5160,7 @@ function editCustomTrait(id) {
 
 function cancelEditCustomTrait() {
   editingCustomTraitId = null;
-  clearFieldErr("ct-name"); clearFieldErr("ct-cost");
+  clearFieldErr("ct-name"); clearFieldErr("ct-cost"); clearFieldErr("ct-stackcap");
   document.getElementById("ct-name").value = "";
   document.getElementById("ct-cost").value = "1";
   document.getElementById("ct-type").value = "stand";
@@ -5217,6 +5217,7 @@ function saveCustomTrait() {
   const saved = editingCustomTraitId && state.customTraits.find(t=>t.id===editingCustomTraitId)?.cost;
   const untouched = Number.isFinite(saved) && costText===String(saved);   // one from a file can read 1e-7
   if(costText && !untouched && !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(costText)) { showFieldErr("ct-cost","Enter a number with a dot, like 0.5."); return; }
+  if(_unreadable("ct-stackcap")) return;
   const cost = parseFloat(costText)||0;
   const type = document.getElementById("ct-type").value;
   const description = document.getElementById("ct-description").value.trim();
@@ -5259,7 +5260,7 @@ function saveCustomTrait() {
   }
   saveState();
   renderCustomTraitList();
-  clearFieldErr("ct-name"); clearFieldErr("ct-cost");
+  clearFieldErr("ct-name"); clearFieldErr("ct-cost"); clearFieldErr("ct-stackcap");
   document.getElementById("ct-name").value = "";
   document.getElementById("ct-cost").value = "1";
   document.getElementById("ct-type").value = "stand";
@@ -6558,7 +6559,7 @@ function openNewTFModal(fromTemplate) {
   document.getElementById("tf-commander").value = "";
   document.getElementById("tf-notes").value = "";
   document.getElementById("tf-points-limit").value = tmpl?.pointsLimit || "";
-  clearFieldErr("tf-new-name"); clearFieldErr("tf-commander");
+  clearFieldErr("tf-new-name"); clearFieldErr("tf-commander"); clearFieldErr("tf-points-limit");
   const titleEl = document.getElementById("modal-tf-title");
   if(tmpl) {
     titleEl.innerHTML = `New Task Force <span style="font-size:11px;color:var(--accent-light);font-family:var(--font-body);font-weight:normal;letter-spacing:0;text-transform:none;margin-left:6px"><i aria-hidden="true" class="fa-solid fa-layer-group"></i> from "${esc(tmpl.name)}"</span>`;
@@ -6579,7 +6580,7 @@ function openEditTFModal(id) {
   document.getElementById("tf-commander").value = tf.commander || "";
   document.getElementById("tf-notes").value = tf.notes || "";
   document.getElementById("tf-points-limit").value = tf.pointsLimit || "";
-  clearFieldErr("tf-new-name"); clearFieldErr("tf-commander");
+  clearFieldErr("tf-new-name"); clearFieldErr("tf-commander"); clearFieldErr("tf-points-limit");
   document.getElementById("modal-tf-title").textContent = "Edit Task Force";
   document.getElementById("tf-modal-submit").textContent = "Save Changes";
   _populateTFTypeSelect(document.getElementById("tf-type"), tf.tfType || "infantry");
@@ -6620,6 +6621,13 @@ function modalMsg(id, html) {
   _announceHTML(html);
 }
 
+// Text a number field can't read arrives as "", which would remove a saved limit.
+function _unreadable(id) {
+  if(!document.getElementById(id).validity.badInput) return false;
+  showFieldErr(id,"Enter a whole number, or leave it empty.");
+  return true;
+}
+
 function createTaskForce() {
   const name = document.getElementById("tf-new-name").value.trim();
   const commander = document.getElementById("tf-commander").value.trim();
@@ -6627,6 +6635,7 @@ function createTaskForce() {
   if(!name)      { showFieldErr("tf-new-name","Task Force name is required."); invalid=true; }
   if(!commander) { showFieldErr("tf-commander","Task Force Commander name is required."); invalid=true; }
   if(invalid) { if(!name) document.getElementById("tf-new-name").focus(); return; }
+  if(_unreadable("tf-points-limit")) return;
   const tfType = document.getElementById("tf-type").value;
   const faction = document.getElementById("tf-faction").value;
   const notes = document.getElementById("tf-notes").value.trim();
@@ -9392,7 +9401,7 @@ function openNewArmyModal() {
   document.getElementById("army-type-lock-note").style.display = "none";
   document.getElementById("army-bg-mode").value = "custom";
   document.getElementById("army-notes").value = "";
-  clearFieldErr("army-new-name");
+  clearFieldErr("army-new-name"); clearFieldErr("army-points-limit");
   modalMsg("army-modal-msg", "");
   _refreshArmyFactionSelect();
   openModal("modal-army");
@@ -9435,7 +9444,7 @@ function openEditArmyModal(id) {
   document.getElementById("army-type-lock-note").style.display = "block";
   document.getElementById("army-bg-mode").value = army.bgIconMode || "custom";
   document.getElementById("army-notes").value = army.notes || "";
-  clearFieldErr("army-new-name");
+  clearFieldErr("army-new-name"); clearFieldErr("army-points-limit");
   modalMsg("army-modal-msg", "");
   openModal("modal-army");
 }
@@ -9453,6 +9462,7 @@ function saveArmy() {
   modalMsg("army-modal-msg", "");
   const name = document.getElementById("army-new-name").value.trim();
   if(!name) { showFieldErr("army-new-name","Enter an army name."); return; }
+  if(_unreadable("army-points-limit")) return;
   const factionRaw = document.getElementById("army-faction").value;
   const faction = (factionRaw && factionRaw !== "any") ? factionRaw : null;
   const bgCount = parseInt(document.getElementById("army-bg-count").value) || 3;
@@ -10395,7 +10405,7 @@ function openNewForceModal() {
   document.getElementById("force-ag-count").value = "3";
   document.getElementById("force-points-target").value = "";
   document.getElementById("force-description").value = "";
-  clearFieldErr("force-new-name");
+  clearFieldErr("force-new-name"); clearFieldErr("force-points-target");
   modalMsg("force-modal-msg","");
   openModal("modal-force");
 }
@@ -10410,7 +10420,7 @@ function openEditForceModal(id) {
   document.getElementById("force-ag-count").value = String(force.agCount||3);
   document.getElementById("force-points-target").value = force.pointsTarget||"";
   document.getElementById("force-description").value = force.description||"";
-  clearFieldErr("force-new-name");
+  clearFieldErr("force-new-name"); clearFieldErr("force-points-target");
   modalMsg("force-modal-msg","");
   openModal("modal-force");
 }
@@ -10419,6 +10429,7 @@ function saveForce() {
   modalMsg("force-modal-msg","");
   const name = document.getElementById("force-new-name").value.trim();
   if(!name) { showFieldErr("force-new-name","Enter a force name."); return; }
+  if(_unreadable("force-points-target")) return;
   const agCount = parseInt(document.getElementById("force-ag-count").value)||3;
   const pointsTarget = parseInt(document.getElementById("force-points-target").value)||null;
   const description = document.getElementById("force-description").value.trim();

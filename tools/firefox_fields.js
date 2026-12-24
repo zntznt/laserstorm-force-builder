@@ -73,6 +73,17 @@ test('a target the browser cannot read leaves the saved one alone', async () => 
   assert.equal(await page.inputValue(TARGET), '2000');
   await page.close();
 });
+test('a limit Edit Army cannot read is refused, and the saved one stays', async () => {
+  const page = await openArmy();
+  await page.evaluate(() => openEditArmyModal('army_1'));
+  await page.focus('#army-points-limit');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('1.500.000');
+  await page.click('#army-modal-save-btn');
+  assert.equal(await saved(page), 2000);
+  assert.equal(await page.textContent('#army-points-limit-err.visible'), 'Enter a whole number, or leave it empty.');
+  await page.close();
+});
 test('clearing the target still removes it', async () => {
   const page = await openArmy();
   await page.focus(TARGET);

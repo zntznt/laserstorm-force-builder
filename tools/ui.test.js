@@ -158,6 +158,41 @@ test('a trait from a file without a cost can still be edited', async () => {
   assert.equal((await savedCosts())[0], 0);
 });
 
+// "." is the text Chrome lets through but can't read. Firefox has more: see firefox_fields.js
+for (const [what, open_, field, submit, read, kept] of [
+  ['army', "openEditArmyModal('army_1')", '#army-points-limit', 'saveArmy()', s => [s.armies[0].name, s.armies[0].pointsLimit], ['Host', 1500]],
+  ['task force', "openEditTFModal('tf_1')", '#tf-points-limit', 'createTaskForce()', s => [s.taskForces[0].name, s.taskForces[0].pointsLimit], ['First', 500]],
+  ['force', "openEditForceModal('ef_1')", '#force-points-target', 'saveForce()', s => [s.expeditionaryForces[0].name, s.expeditionaryForces[0].pointsTarget], ['Push', 9000]],
+  ['trait', "openCustomTraitModal(); editCustomTrait('t1')", '#ct-stackcap', 'saveCustomTrait()', s => [s.customTraits[0].name, s.customTraits[0].stackCap], ['Zeal', 4]],
+]) {
+  test(`a limit the browser cannot read is refused in the ${what} dialog, and the saved one stays`, async () => {
+    const d = data();
+    d.armies[0].pointsLimit = 1500; d.taskForces[0].pointsLimit = 500; d.expeditionaryForces[0].pointsTarget = 9000;
+    d.customTraits = [{ id: 't1', name: 'Zeal', cost: 1, description: 'x', type: 'stand', reqs: [], stackable: true, stackCap: 4 }];
+    await open(1200, 900, d);
+    const saved = async () => read(JSON.parse(await page.evaluate(() => localStorage.getItem('ls_army_builder'))));
+    const enter = async typed => {
+      await page.focus(field);
+      await page.keyboard.press('Control+a'); await page.keyboard.press('Delete');
+      await page.keyboard.type(typed);
+      await page.evaluate(submit);
+    };
+    const shown = () => page.evaluate(f => { const e = document.querySelector(f); return [document.querySelector(f + '-err.visible')?.textContent, e.getAttribute('aria-invalid'), e.getAttribute('aria-describedby'), document.activeElement === e]; }, field);
+    await page.evaluate(open_);
+    await enter('.');
+    assert.deepEqual(await saved(), kept);
+    assert.deepEqual(await shown(), ['Enter a whole number, or leave it empty.', 'true', field.slice(1) + '-err', true]);
+    await page.evaluate(open_);   // starting again clears the message
+    assert.deepEqual((await shown()).slice(0, 3), [undefined, null, null]);
+    await enter('.');
+    await enter('7');
+    assert.deepEqual(await saved(), [kept[0], 7]);
+    await page.evaluate(open_);
+    await enter('');   // no limit is still a choice
+    assert.deepEqual(await saved(), [kept[0], null]);
+  });
+}
+
 // -------------------------------------------------------------- phone cards
 for (const width of [320, 361, 375, 390, 414, 640]) {
   test(`every value on a mechanized card is readable at ${width}px`, async () => {
