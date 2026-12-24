@@ -589,6 +589,33 @@ for (const list of ['customUnits', 'taskForces', 'armies', 'expeditionaryForces'
     assert.ok(!out.includes('All points are the same.'));
   });
 }
+// The app makes only text ids. Others it rewrites as it loads them: 7 becomes "7", and a quote "_".
+const renamed = pairs => JSON.parse(pairs.reduce((s, [from, to]) => s.replaceAll(JSON.stringify(from), JSON.stringify(to)), JSON.stringify(sample())));
+for (const [what, data] of [
+  ['a number as a unit id', renamed([['custom_1', 7]])],
+  ['ids with quotes and signs', renamed([['custom_1', 'c&1'], ['tf_1', "t'f"], ['army_1', 'a<1'], ['ef_1', 'e"f']])],
+]) {
+  test(`comparing ${what} is not a false alarm`, () => {
+    const { code, out } = compareRun(backupOf(data));
+    assert.deepEqual([code, out.slice(1)], [0, ['All points are the same.']]);
+  });
+}
+for (const [a, b] of [[7, '7'], ['a<', 'a>']]) {
+  test(`comparing sees that ids ${JSON.stringify(a)} and ${JSON.stringify(b)} become one`, () => {
+    const data = sample();
+    data.customUnits[0].id = a; data.customUnits[1].id = b;
+    const { code, out } = compareRun(backupOf(data));
+    assert.equal(code, 1);
+    assert.equal(out.filter(l => /^unit .* has the same id as another one/.test(l)).length, 2, out.join('\n'));
+  });
+}
+test('comparing still reports links that numbers as ids lose', () => {
+  // the published version, which keeps numbers, stood in for by one that keeps these links
+  const { code, out } = compareRun(backupOf(renamed([['tf_1', 7]])), ['a.taskForceIds = strings(a.taskForceIds)', 'a.taskForceIds = a.taskForceIds.map(String)']);
+  assert.equal(code, 1);
+  assert.ok(out.some(l => /^army "Waagh & Co": points was [1-9]\d*, is 0$/.test(l)), out.join('\n'));
+  assert.ok(!out.some(l => l.includes('missing')), out.join('\n'));
+});
 for (const [what, backup, message] of [
   ['no data', { app: 'laserstorm-army-builder', kind: 'full' }, /holds no lists/],
   ['data that is a list', backupOf([]), /holds no lists/],

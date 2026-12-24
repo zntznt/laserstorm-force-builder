@@ -12,6 +12,8 @@ const path = require('node:path');
 const here = path.join(__dirname, '..');
 
 const LISTS = { customUnits: ['unit', 'units'], taskForces: ['task force', 'task forces'], armies: ['army', 'armies'], expeditionaryForces: ['force', 'forces'] };
+// An id as the app loads it, see _cleanValue: always text, without characters that could break the page.
+const key = id => String(id).replace(/[<>"'`&\\\x00-\x1f]/g, '_');
 // Opens the lists the way an update does: from the browser's storage, not by importing.
 function points(html, data) {
   process.env.APP_HTML = html;
@@ -36,10 +38,11 @@ function compare(oldHtml, newHtml, backup) {
   });
   const count = {}, differences = [];
   for (const [list, [what, all]] of Object.entries(LISTS)) {
-    const records = data[list] || [], ids = records.map(r => r.id);
+    const records = data[list] || [], ids = records.map(r => key(r.id));
     count[all] = records.length;
-    const seen = [was, now].map(v => new Map(v[list].map(([id, , p]) => [id, p])));
-    for (const { id, name } of records) {
+    const seen = [was, now].map(v => new Map(v[list].map(([id, , p]) => [key(id), p])));
+    for (const [i, { name }] of records.entries()) {
+      const id = ids[i];
       const say = text => differences.push(`${what} ${JSON.stringify(name)}: ${text}`);   // quoted, so a name can't add a line
       const [a, b] = [seen[0].get(id), seen[1].get(id)];
       if (ids.indexOf(id) !== ids.lastIndexOf(id)) say('has the same id as another one, so neither can be compared');
