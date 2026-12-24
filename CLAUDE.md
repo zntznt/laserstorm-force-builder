@@ -311,6 +311,11 @@ through everything.
   `e_`, `fpe_`, `ctft_`).
 - **Confirmations**: `confirmBtn(btn, action)` gives a two-click confirm on
   destructive buttons.
+- **Dialogs** open and close only through `openModal`/`closeModal`, which handle
+  focus, Escape, stacking and making the page behind inert.
+- **Clickable elements** are `<button>`s. Where a `div`/`span` has to be one, give
+  it `role="button" tabindex="0"`; Enter and Space are handled centrally. If it
+  contains other controls, put the role on its name instead of the container.
 - After any state mutation: call `saveState()`, then re-render the affected
   view.
 
@@ -327,6 +332,13 @@ Imports, saved data and recovery have tests that need nothing but Node:
 
 ```bash
 node --test tools/data_safety.test.js
+```
+
+Trait picking, phone cards, keyboard use, dialogs and full storage are checked
+in a real browser. Point it at Playwright if that isn't installed here:
+
+```bash
+PLAYWRIGHT=<path> CHROMIUM=<path> node --test tools/ui.test.js
 ```
 
 For everything else, the reliable way to confirm a change works is to **drive it in a browser with Playwright**: serve the

@@ -21,10 +21,10 @@ function boot(store = {}, disk = { free: Infinity }) {
   const html = [], listeners = {}, byId = {};
   const el = id => {
     const classes = new Set(), props = {
-      id, style: {}, dataset: {}, value: '', checked: false, options: [], children: [],
+      id, style: {}, dataset: {}, value: '', textContent: '', checked: false, options: [], children: [],
       classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c),
                    toggle: (c, on = !classes.has(c)) => (on ? classes.add(c) : classes.delete(c)) },
-      querySelector: () => null, querySelectorAll: () => [], closest: () => null,
+      querySelector: () => el(), querySelectorAll: () => [], closest: () => null,
       insertAdjacentHTML: (_, h) => html.push(String(h)),
     };
     return new Proxy(props, {
@@ -32,6 +32,7 @@ function boot(store = {}, disk = { free: Infinity }) {
       set: (t, k, v) => { t[k] = v; if (k === 'innerHTML') html.push(String(v)); return true; },
     });
   };
+  const body = el();
   const byIdGet = id => (byId[id] ??= el(id));
   const app = vm.createContext({
     console, URL, Blob, navigator: {}, location: {}, innerWidth: 1200,
@@ -49,7 +50,7 @@ function boot(store = {}, disk = { free: Infinity }) {
       removeItem: k => { disk.free += (store[k] ?? '').length; delete store[k]; },
     },
     document: { getElementById: byIdGet, querySelector: () => null, querySelectorAll: () => [],
-                addEventListener() {}, createElement: () => el(), body: el(), documentElement: el() },
+                addEventListener() {}, createElement: () => el(), body, activeElement: body, documentElement: el() },
   });
   app.window = app;
   SCRIPT.runInContext(app);

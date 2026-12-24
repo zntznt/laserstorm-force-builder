@@ -56,11 +56,11 @@ a{color:var(--accent)}
 nav{background:var(--surface-nav);border-bottom:2px solid var(--accent);display:flex;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:50}
 .nav-brand{font-family:var(--font-display);color:var(--accent);font-size:22px;padding:10px 18px;letter-spacing:4px;white-space:nowrap}
 .nav-tabs{display:flex;flex-wrap:nowrap}
-.nav-tab{padding:10px 13px;cursor:pointer;color:var(--text-inactive);border-bottom:3px solid transparent;font-weight:bold;font-size:12px;text-transform:uppercase;letter-spacing:1px;transition:color .2s,border-color .2s;display:inline-flex;align-items:center;white-space:nowrap;user-select:none}
+.nav-tab{padding:10px 13px;cursor:pointer;color:var(--text-inactive);background:none;border:0;border-bottom:3px solid transparent;font-family:inherit;font-weight:bold;font-size:12px;text-transform:uppercase;letter-spacing:1px;transition:color .2s,border-color .2s;display:inline-flex;align-items:center;white-space:nowrap;user-select:none}
 .nav-tab:hover{color:var(--accent)}
 .nav-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
 .nav-label{overflow:hidden;max-width:0;opacity:0;margin-left:0;transition:max-width .22s ease,opacity .18s ease,margin-left .22s ease}
-.nav-tab:hover .nav-label,.nav-tab.active .nav-label{max-width:160px;opacity:1;margin-left:6px}
+.nav-tab:hover .nav-label,.nav-tab:focus-visible .nav-label,.nav-tab.active .nav-label{max-width:160px;opacity:1;margin-left:6px}
 .page{display:none;padding:20px;max-width:1200px;margin:0 auto}
 .page.active{display:block}
 .card{background:var(--surface-card);border:1px solid var(--border-subtle);border-radius:8px;padding:16px;margin-bottom:16px}
@@ -227,6 +227,16 @@ input.input-error,textarea.input-error{border-color:#ef535066!important;outline:
 .fac-section-count{background:var(--surface-raised);border:1px solid var(--border-subtle);border-radius:9px;padding:0 7px;font-size:10px;font-weight:700;color:var(--text-mid);line-height:1.8}
 .fac-unit-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media(max-width:640px){.fac-unit-grid{grid-template-columns:1fr}}
+.mech-pair{display:flex;align-items:stretch}
+.mech-link{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 4px;background:#0d1a0d;border:1px solid #1e3a1e55;border-width:0 1px;gap:5px;min-width:28px;flex-shrink:0;color:#66bb6a;font-size:13px}
+.mech-link span{font-size:7px;font-weight:bold;text-transform:uppercase;letter-spacing:.7px;color:#4a8a4a;writing-mode:vertical-rl;transform:rotate(180deg)}
+/* Two cards side by side leave no room for the stats on a phone */
+@media(max-width:640px){
+  .mech-pair{flex-direction:column}
+  .mech-link{flex-direction:row;border-width:1px 0}
+  .mech-link span{font-size:9px;writing-mode:horizontal-tb;transform:none}
+}
+@media(max-width:360px){.unit-card .stat-row,.mech-half .stat-row{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
 @media(max-width:640px){
   nav{flex-wrap:nowrap;overflow:hidden}
   .nav-brand{font-size:14px;letter-spacing:1px;padding:7px 10px;flex-shrink:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px}
@@ -432,13 +442,13 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 <nav>
   <div class="nav-brand">LaserStorm Force Builder</div>
   <div class="nav-tabs">
-    <div class="nav-tab" id="tab-builder" onclick="showPage('builder')" title="Unit Builder"><i class="fa-solid fa-hammer"></i><span class="nav-label">Unit Builder</span></div>
-    <div class="nav-tab" id="tab-library" onclick="showPage('library')" title="Unit Library"><i class="fa-solid fa-book-open"></i><span class="nav-label">Unit Library</span></div>
-    <div class="nav-tab" id="tab-factions" onclick="showPage('factions')" title="Factions"><i class="fa-solid fa-flag"></i><span class="nav-label">Factions</span></div>
-    <div class="nav-tab" id="tab-taskforces" onclick="showPage('taskforces')" title="Task Forces"><i class="fa-solid fa-users"></i><span class="nav-label">Task Forces</span></div>
-    <div class="nav-tab" id="tab-armies" onclick="showPage('armies')" title="Armies"><i class="fa-solid fa-chess-rook"></i><span class="nav-label">Armies</span></div>
-    <div class="nav-tab" id="tab-forces" onclick="showPage('forces')" title="Expeditionary Forces"><i class="fa-solid fa-earth-americas"></i><span class="nav-label">Expeditionary Forces</span></div>
-    <div class="nav-tab" id="tab-data" onclick="showPage('data')" title="Data"><i class="fa-solid fa-database"></i><span class="nav-label">Data</span></div>
+    <button type="button" class="nav-tab" id="tab-builder" onclick="showPage('builder')" title="Unit Builder"><i class="fa-solid fa-hammer"></i><span class="nav-label">Unit Builder</span></button>
+    <button type="button" class="nav-tab" id="tab-library" onclick="showPage('library')" title="Unit Library"><i class="fa-solid fa-book-open"></i><span class="nav-label">Unit Library</span></button>
+    <button type="button" class="nav-tab" id="tab-factions" onclick="showPage('factions')" title="Factions"><i class="fa-solid fa-flag"></i><span class="nav-label">Factions</span></button>
+    <button type="button" class="nav-tab" id="tab-taskforces" onclick="showPage('taskforces')" title="Task Forces"><i class="fa-solid fa-users"></i><span class="nav-label">Task Forces</span></button>
+    <button type="button" class="nav-tab" id="tab-armies" onclick="showPage('armies')" title="Armies"><i class="fa-solid fa-chess-rook"></i><span class="nav-label">Armies</span></button>
+    <button type="button" class="nav-tab" id="tab-forces" onclick="showPage('forces')" title="Expeditionary Forces"><i class="fa-solid fa-earth-americas"></i><span class="nav-label">Expeditionary Forces</span></button>
+    <button type="button" class="nav-tab" id="tab-data" onclick="showPage('data')" title="Data"><i class="fa-solid fa-database"></i><span class="nav-label">Data</span></button>
   </div>
   <button id="nav-undo-btn" onclick="undoState()" title="Undo last change (Ctrl+Z)"><i class="fa-solid fa-rotate-left"></i> Undo</button>
   <a href="https://www.wargamevault.com/product/476399/laserstorm-2nd-edition?affiliate_id=564654" target="_blank" rel="noopener" class="nav-buy-link" style="margin-left:auto;margin-right:12px;padding:5px 13px;background:#007eff;color:#fff;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;text-decoration:none;white-space:nowrap;transition:background .2s" onmouseover="this.style.background='#0066cc'" onmouseout="this.style.background='#007eff'">Buy LaserStorm</a>
@@ -533,7 +543,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
              (renderBuilderStatInputs) - nothing game-specific lives here. -->
         <div class="stand-stats-grid" style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:14px"></div>
         <div class="form-group" style="margin-bottom:4px">
-          <label>Stand Traits <span class="trait-edit-btn" onclick="openTraitPicker('stand')">edit</span></label>
+          <label>Stand Traits <span role="button" tabindex="0" class="trait-edit-btn" onclick="openTraitPicker('stand')">edit</span></label>
           <div id="b-traits-display" style="font-size:11px;color:#8b949e">None</div>
         </div>
         <div class="sub-divider">
@@ -554,7 +564,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
         </div>
       </div>
       <div class="card">
-        <div class="card-title" onclick="toggleCostRef()" style="cursor:pointer;user-select:none">Cost Reference <span id="cost-ref-chev" style="font-size:11px;color:#555;font-weight:normal;margin-left:2px"><i class="fa-solid fa-chevron-right"></i></span></div>
+        <div role="button" tabindex="0" class="card-title" onclick="toggleCostRef()" style="cursor:pointer;user-select:none">Cost Reference <span id="cost-ref-chev" style="font-size:11px;color:#555;font-weight:normal;margin-left:2px"><i class="fa-solid fa-chevron-right"></i></span></div>
         <div id="cost-ref-body" style="font-size:11px;color:#8b949e;line-height:1.6;display:none">
           <p style="margin-bottom:8px">Costs build up the <strong style="color:#fff">Stand</strong> first, then add each <strong style="color:#fff">weapon</strong>, then apply the <strong style="color:#fff">class multiplier</strong>. Fractions are kept until each break point, then rounded up (stand, weapon, &amp; unit to nearest 5).</p>
           <table class="ref-table">
@@ -626,25 +636,25 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
       <div class="lib-filter-row">
         <div class="pill-group" id="lib-filters" style="margin-bottom:0">
           <span class="pill-group-label">Class</span>
-          <div class="pill active" data-filter="all" onclick="setLibFilter(this,'all')">All</div>
-          <div class="pill" data-filter="inf"   onclick="setLibFilter(this,'inf')"   style="--fc:#4caf50">Infantry</div>
-          <div class="pill" data-filter="cav"   onclick="setLibFilter(this,'cav')"   style="--fc:#64b5f6">Cavalry</div>
-          <div class="pill" data-filter="fg"    onclick="setLibFilter(this,'fg')"    style="--fc:#ba68c8">Field Gun</div>
-          <div class="pill" data-filter="scout" onclick="setLibFilter(this,'scout')" style="--fc:#4db6ac">Scout</div>
-          <div class="pill" data-filter="afv"   onclick="setLibFilter(this,'afv')"   style="--fc:#ffb74d">AFV</div>
-          <div class="pill" data-filter="ac"    onclick="setLibFilter(this,'ac')"    style="--fc:#26c6da">Aircraft</div>
-          <div class="pill" data-filter="sh"    onclick="setLibFilter(this,'sh')"    style="--fc:#ff7043">Super Heavy</div>
-          <div class="pill" data-filter="beh"   onclick="setLibFilter(this,'beh')"   style="--fc:#ef5350">Behemoth</div>
+          <div role="button" tabindex="0" class="pill active" data-filter="all" onclick="setLibFilter(this,'all')">All</div>
+          <div role="button" tabindex="0" class="pill" data-filter="inf"   onclick="setLibFilter(this,'inf')"   style="--fc:#4caf50">Infantry</div>
+          <div role="button" tabindex="0" class="pill" data-filter="cav"   onclick="setLibFilter(this,'cav')"   style="--fc:#64b5f6">Cavalry</div>
+          <div role="button" tabindex="0" class="pill" data-filter="fg"    onclick="setLibFilter(this,'fg')"    style="--fc:#ba68c8">Field Gun</div>
+          <div role="button" tabindex="0" class="pill" data-filter="scout" onclick="setLibFilter(this,'scout')" style="--fc:#4db6ac">Scout</div>
+          <div role="button" tabindex="0" class="pill" data-filter="afv"   onclick="setLibFilter(this,'afv')"   style="--fc:#ffb74d">AFV</div>
+          <div role="button" tabindex="0" class="pill" data-filter="ac"    onclick="setLibFilter(this,'ac')"    style="--fc:#26c6da">Aircraft</div>
+          <div role="button" tabindex="0" class="pill" data-filter="sh"    onclick="setLibFilter(this,'sh')"    style="--fc:#ff7043">Super Heavy</div>
+          <div role="button" tabindex="0" class="pill" data-filter="beh"   onclick="setLibFilter(this,'beh')"   style="--fc:#ef5350">Behemoth</div>
         </div>
       </div>
       <div class="lib-filter-row lib-filter-row-bottom">
         <div class="pill-group" id="lib-view-filters" style="margin-bottom:0;flex:1">
           <span class="pill-group-label">View as</span>
-          <div class="pill active" data-view="unit"        onclick="setLibViewType(this,'unit')">Unit</div>
-          <div class="pill"        data-view="independent" onclick="setLibViewType(this,'independent')">Independent</div>
-          <div class="pill"        data-view="command"     onclick="setLibViewType(this,'command')">Commander</div>
-          <div class="pill"        data-view="hero"        onclick="setLibViewType(this,'hero')">Hero</div>
-          <div class="pill"        data-view="cmdHero"     onclick="setLibViewType(this,'cmdHero')">Hero Cmd</div>
+          <div role="button" tabindex="0" class="pill active" data-view="unit"        onclick="setLibViewType(this,'unit')">Unit</div>
+          <div role="button" tabindex="0" class="pill"        data-view="independent" onclick="setLibViewType(this,'independent')">Independent</div>
+          <div role="button" tabindex="0" class="pill"        data-view="command"     onclick="setLibViewType(this,'command')">Commander</div>
+          <div role="button" tabindex="0" class="pill"        data-view="hero"        onclick="setLibViewType(this,'hero')">Hero</div>
+          <div role="button" tabindex="0" class="pill"        data-view="cmdHero"     onclick="setLibViewType(this,'cmdHero')">Hero Cmd</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
           <span class="pill-group-label">Sort</span>
@@ -801,7 +811,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== EXPORT JSON MODAL ===== -->
 <div id="modal-export-json" class="modal-bg">
-  <div class="modal" style="max-width:700px">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1" style="max-width:700px">
     <div class="modal-header">
       <span id="export-json-title">Export JSON</span>
       <button class="modal-close" aria-label="Close" onclick="closeModal('modal-export-json')"><i class="fa-solid fa-xmark"></i></button>
@@ -819,7 +829,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== IMPORT ARMY MODAL ===== -->
 <div id="modal-import-army" class="modal-bg">
-  <div class="modal" style="max-width:640px">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1" style="max-width:640px">
     <div class="modal-header">Import Army <button class="modal-close" aria-label="Close" onclick="closeModal('modal-import-army')"><i class="fa-solid fa-xmark"></i></button></div>
     <p style="color:var(--text-muted);font-size:13px;margin:0 0 14px;line-height:1.5">Paste a previously exported army JSON. Custom units, factions, traits, task forces and assets are merged automatically - duplicates (matched by name) are skipped.</p>
     <div class="form-group" style="margin-bottom:12px">
@@ -837,7 +847,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== COMPARE ARMIES MODAL ===== -->
 <div id="modal-compare-armies" class="modal-bg">
-  <div class="modal" style="max-width:980px;width:95vw">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1" style="max-width:980px;width:95vw">
     <div class="modal-header">
       Compare Armies
       <button class="modal-close" aria-label="Close" onclick="closeModal('modal-compare-armies')"><i class="fa-solid fa-xmark"></i></button>
@@ -858,7 +868,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== IMPORT TASK FORCE MODAL ===== -->
 <div id="modal-import-tf" class="modal-bg">
-  <div class="modal" style="max-width:640px">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1" style="max-width:640px">
     <div class="modal-header">Import Task Force <button class="modal-close" aria-label="Close" onclick="closeModal('modal-import-tf')"><i class="fa-solid fa-xmark"></i></button></div>
     <p style="color:var(--text-muted);font-size:13px;margin:0 0 14px;line-height:1.5">Paste a previously exported task force JSON. Custom units, factions, traits, task force types and assets are merged automatically - duplicates (matched by name) are skipped.</p>
     <div class="form-group" style="margin-bottom:12px">
@@ -876,7 +886,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== IMPORT FORCE MODAL ===== -->
 <div id="modal-import-force" class="modal-bg">
-  <div class="modal" style="max-width:640px">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1" style="max-width:640px">
     <div class="modal-header">Import Expeditionary Force <button class="modal-close" aria-label="Close" onclick="closeModal('modal-import-force')"><i class="fa-solid fa-xmark"></i></button></div>
     <p style="color:var(--text-muted);font-size:13px;margin:0 0 14px;line-height:1.5">Paste a previously exported force JSON. Armies, task forces, custom units, factions, traits and assets are merged automatically - duplicates (matched by name) are skipped.</p>
     <div class="form-group" style="margin-bottom:12px">
@@ -894,7 +904,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== TRAIT PICKER MODAL ===== -->
 <div id="modal-traits" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header">
       <span id="trait-modal-title">Select Traits</span>
       <div style="display:flex;gap:8px;align-items:center">
@@ -909,7 +919,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== SAVE TF AS TEMPLATE MODAL ===== -->
 <div id="modal-tf-save-template" class="modal-bg">
-  <div class="modal" style="max-width:420px">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1" style="max-width:420px">
     <div class="modal-header">Save as Template <button class="modal-close" aria-label="Close" onclick="closeModal('modal-tf-save-template')"><i class="fa-solid fa-xmark"></i></button></div>
     <p style="color:var(--text-muted);font-size:13px;margin:0 0 14px;line-height:1.5">Saves this task force's unit composition, type, and faction as a reusable template. You can then create new task forces pre-filled with the same units.</p>
     <div class="form-group" style="margin-bottom:16px">
@@ -926,7 +936,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== TF TEMPLATES PICKER MODAL ===== -->
 <div id="modal-tf-templates" class="modal-bg">
-  <div class="modal" style="max-width:580px">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1" style="max-width:580px">
     <div class="modal-header">Task Force Templates <button class="modal-close" aria-label="Close" onclick="closeModal('modal-tf-templates')"><i class="fa-solid fa-xmark"></i></button></div>
     <p style="color:var(--text-muted);font-size:13px;margin:0 0 14px;line-height:1.5">Choose a template to pre-fill a new task force with its unit composition. You'll still set the name and commander.</p>
     <div id="tf-template-list"></div>
@@ -935,7 +945,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== NEW / EDIT TF MODAL ===== -->
 <div id="modal-tf" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header"><span id="modal-tf-title">New Task Force</span> <button class="modal-close" aria-label="Close" onclick="closeModal('modal-tf')"><i class="fa-solid fa-xmark"></i></button></div>
     <div class="form-group" style="margin-bottom:12px">
       <label>Task Force Name</label>
@@ -975,7 +985,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== CUSTOM TF TYPES MODAL ===== -->
 <div id="modal-custom-tf-type" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header">Custom Task Force Types <button class="modal-close" aria-label="Close" onclick="closeModal('modal-custom-tf-type')"><i class="fa-solid fa-xmark"></i></button></div>
     <div id="custom-tf-type-list" style="margin-bottom:8px"></div>
     <div class="modal-sub-header" id="custom-tf-type-form-title">New Task Force Type</div>
@@ -996,7 +1006,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== ADD UNIT TO TF MODAL ===== -->
 <div id="modal-add-unit" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header">
       <span id="addunit-modal-title">Add Unit to Task Force</span>
       <div style="display:flex;gap:8px;align-items:center">
@@ -1029,7 +1039,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== TACTICAL ASSET PICKER MODAL ===== -->
 <div id="modal-asset-picker" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header">
       <span>Select Tactical Asset</span>
       <div style="display:flex;gap:8px;align-items:center">
@@ -1048,7 +1058,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== CUSTOM TACTICAL ASSETS MODAL ===== -->
 <div id="modal-custom-assets" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header">Custom Tactical Assets <button class="modal-close" aria-label="Close" onclick="closeModal('modal-custom-assets')"><i class="fa-solid fa-xmark"></i></button></div>
     <div id="custom-asset-list" style="margin-bottom:8px"></div>
     <div class="modal-sub-header" id="custom-asset-form-title">New Tactical Asset</div>
@@ -1093,7 +1103,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== NEW/EDIT ARMY MODAL ===== -->
 <div id="modal-army" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header" id="army-modal-title">New Army <button class="modal-close" aria-label="Close" onclick="closeModal('modal-army')"><i class="fa-solid fa-xmark"></i></button></div>
     <div class="form-group" style="margin-bottom:12px">
       <label>Army Name</label>
@@ -1170,7 +1180,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== ADD TF TO ARMY MODAL ===== -->
 <div id="modal-add-tf" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header">Add Task Force <button class="modal-close" aria-label="Close" onclick="closeModal('modal-add-tf')"><i class="fa-solid fa-xmark"></i></button></div>
     <div id="add-tf-faction-note" style="display:none;font-size:11px;margin-bottom:8px"></div>
     <div class="scrolllist" id="add-tf-list"></div>
@@ -1183,7 +1193,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== ARMY: ADD UNIT TO BG MODAL ===== -->
 <div id="modal-army-bg-unit" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header">
       <span>Add Units to Battle Group</span>
       <div style="display:flex;gap:8px;align-items:center">
@@ -1204,7 +1214,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== ARMY: ADD TF TO BG MODAL ===== -->
 <div id="modal-army-bg-tf" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header">Add Entire Task Force <button class="modal-close" aria-label="Close" onclick="closeModal('modal-army-bg-tf')"><i class="fa-solid fa-xmark"></i></button></div>
     <div style="font-size:11px;color:#8b949e;margin-bottom:8px">All units from the selected task force will be added to this battle group.</div>
     <div class="scrolllist" id="bg-tf-list"></div>
@@ -1217,7 +1227,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== FREE-PICK: ADD UNIT TO BG MODAL ===== -->
 <div id="modal-fp-unit" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header">Add Units (Free Pick) <button class="modal-close" aria-label="Close" onclick="closeFPUnitModal()"><i class="fa-solid fa-xmark"></i></button></div>
     <div id="fp-unit-faction-note" style="display:none;font-size:11px;color:#8b949e;margin-bottom:8px;padding:5px 8px;background:var(--surface-raised);border-radius:4px"></div>
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
@@ -1238,7 +1248,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== NEW / EDIT EXPEDITIONARY FORCE MODAL ===== -->
 <div id="modal-force" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header">
       <span id="force-modal-title">New Expeditionary Force</span>
       <button class="modal-close" aria-label="Close" onclick="closeModal('modal-force')"><i class="fa-solid fa-xmark"></i></button>
@@ -1276,7 +1286,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== ADD ARMY TO EF MODAL ===== -->
 <div id="modal-add-army-ef" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header">Add Army to Group <button class="modal-close" aria-label="Close" onclick="closeModal('modal-add-army-ef')"><i class="fa-solid fa-xmark"></i></button></div>
     <div class="scrolllist" id="add-army-ef-list"></div>
     <div style="margin-top:12px;display:flex;justify-content:flex-end">
@@ -1287,7 +1297,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== ARMY GROUP DESCRIPTION MODAL ===== -->
 <div id="modal-ag-desc" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header">
       <span>Army Group Description</span>
       <button class="modal-close" aria-label="Close" onclick="closeModal('modal-ag-desc')"><i class="fa-solid fa-xmark"></i></button>
@@ -1308,7 +1318,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== BATTLE GROUP NOTES MODAL ===== -->
 <div id="modal-bg-notes" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header">
       <span>Battle Group Description</span>
       <button class="modal-close" aria-label="Close" onclick="closeModal('modal-bg-notes')"><i class="fa-solid fa-xmark"></i></button>
@@ -1329,7 +1339,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== PRINT MODAL ===== -->
 <div id="modal-print" class="modal-bg">
-  <div class="modal" style="max-width:420px">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1" style="max-width:420px">
     <div class="modal-header"><span id="modal-print-title">Print</span> <button class="modal-close" aria-label="Close" onclick="closeModal('modal-print')"><i class="fa-solid fa-xmark"></i></button></div>
     <input type="hidden" id="print-target-type">
     <input type="hidden" id="print-target-id">
@@ -1356,7 +1366,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 
 <!-- ===== MECHANIZED TRANSPORT PICKER MODAL ===== -->
 <div id="modal-transport" class="modal-bg">
-  <div class="modal" style="max-width:480px">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1" style="max-width:480px">
     <div class="modal-header"><span>Assign Transport</span> <button class="modal-close" aria-label="Close" onclick="closeModal('modal-transport')"><i class="fa-solid fa-xmark"></i></button></div>
     <div id="transport-intro" style="font-size:12px;color:#8b949e;line-height:1.5;margin-bottom:12px"></div>
     <div class="scrolllist" id="transport-list" style="max-height:340px"></div>
@@ -1371,7 +1381,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 </div>
 
 <div id="modal-faction" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header">Custom Factions <button class="modal-close" aria-label="Close" onclick="closeModal('modal-faction')"><i class="fa-solid fa-xmark"></i></button></div>
     <div id="faction-modal-list"></div>
     <div id="faction-modal-msg" style="display:none;margin-bottom:10px"></div>
@@ -1404,7 +1414,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 </div>
 
 <div id="modal-custom-trait" class="modal-bg">
-  <div class="modal">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
     <div class="modal-header">Custom Traits <button class="modal-close" aria-label="Close" onclick="closeModal('modal-custom-trait')"><i class="fa-solid fa-xmark"></i></button></div>
     <div id="custom-trait-list"></div>
     <div id="custom-trait-msg" style="display:none;margin-bottom:10px"></div>
@@ -2766,11 +2776,11 @@ function mechPairCardHTML(infUnit, tuUnit, n, actionsHTML, viewType, opts={}) {
   const tuPtsVal = calcPoints(tuUnit).perStand;
   const transportTag = `<span class="badge" style="background:#1a2a1a;color:#66bb6a;border:1px solid #66bb6a44">Transport</span>`;
   return `<div class="unit-card" style="padding:0;overflow:hidden">
-    <div style="display:flex;align-items:stretch">
+    <div class="mech-pair">
       ${halfInner(infUnit, viewType, {tfBadge: opts.tfBadge||""})}
-      <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 4px;background:#0d1a0d;border-left:1px solid #1e3a1e55;border-right:1px solid #1e3a1e55;gap:5px;min-width:28px;flex-shrink:0">
-        <i class="fa-solid fa-truck" style="color:#66bb6a;font-size:13px"></i>
-        <span style="font-size:7px;font-weight:bold;text-transform:uppercase;letter-spacing:.7px;color:#4a8a4a;writing-mode:vertical-rl;transform:rotate(180deg)">Mechanized</span>
+      <div class="mech-link">
+        <i class="fa-solid fa-truck"></i>
+        <span>Mechanized</span>
       </div>
       ${halfInner(tuUnit, "unit", {countBadge: n, ptsVal: tuPtsVal, transportTag})}
     </div>
@@ -2783,9 +2793,10 @@ function mechPairCardHTML(infUnit, tuUnit, n, actionsHTML, viewType, opts={}) {
 // ============================================================
 function showPage(p) {
   document.querySelectorAll(".page").forEach(el=>el.classList.remove("active"));
-  document.querySelectorAll(".nav-tab").forEach(el=>el.classList.remove("active"));
+  document.querySelectorAll(".nav-tab").forEach(el=>{ el.classList.remove("active"); el.removeAttribute("aria-current"); });
   document.getElementById("page-"+p).classList.add("active");
   document.getElementById("tab-"+p).classList.add("active");
+  document.getElementById("tab-"+p).setAttribute("aria-current","page");
   if(p==="library") renderLibrary();
   if(p==="factions") {
     currentFactionId = null;
@@ -2903,7 +2914,7 @@ function renderExportPicker(){
       <div class="exp-cat-head" onclick="toggleExportCatCollapse('${c.key}')">
         <input type="checkbox" class="exp-cb" id="exp-cat-cb-${c.key}" onclick="toggleExportCategory('${c.key}',event)">
         <span class="exp-cat-icon"><i class="fa-solid fa-${c.icon}"></i></span>
-        <span class="exp-cat-name">${esc(c.label)}</span>
+        <span role="button" tabindex="0" class="exp-cat-name">${esc(c.label)}</span>
         <span class="exp-cat-count">${items.length}</span>
         <span class="exp-cat-sel" id="exp-cat-sel-${c.key}" ${sel.size?'':'style="display:none"'}>${sel.size} picked</span>
         <span class="exp-cat-chev"><i class="fa-solid fa-chevron-right"></i></span>
@@ -3611,8 +3622,43 @@ function importArmy(payload) {
   return state.armies.at(-1);
 }
 
-function closeModal(id) { document.getElementById(id).classList.remove("open"); }
-function openModal(id) { document.getElementById(id).classList.add("open"); }
+// Open dialogs, topmost last, each with the control to give focus back to.
+const _dialogs = [];
+function openModal(id) {
+  const bg = document.getElementById(id), box = bg.querySelector(".modal"), from = document.activeElement;
+  if(!_dialogs.some(d=>d.id===id)) _dialogs.push({ id, from });
+  bg.classList.add("open");
+  box.setAttribute("aria-label", bg.querySelector(".modal-header").textContent.trim());
+  _syncDialogs();
+  if(!bg.contains(document.activeElement)) box.focus();
+}
+function closeModal(id) {
+  document.getElementById(id).classList.remove("open");
+  const i = _dialogs.findIndex(d=>d.id===id);
+  if(i < 0) return;
+  const [closed] = _dialogs.splice(i, 1);
+  _syncDialogs();
+  _returnFocus(closed.from);
+}
+// Everything but the top dialog is inert: no clicks, no Tab, no screen reader.
+function _syncDialogs() {
+  const top = _dialogs.at(-1);
+  [...document.body.children].forEach(el=>{ el.inert = !!top && el.id!==top.id && el.id!=="undo-toast"; });
+}
+// Pages redraw by replacing their HTML, which destroys the focused control. Once
+// the redraw is done, focus the same control in the new HTML (same id or handler).
+function _returnFocus(el) {
+  const id = el && el.id, code = el && el.getAttribute("onclick");
+  setTimeout(()=>{
+    const usable = x => x && x.isConnected && x.offsetParent && !x.closest("[inert]");
+    if(usable(document.activeElement)) return;   // focus was moved on purpose, or never lost
+    const target = usable(el) ? el : id ? document.getElementById(id)
+      : code && [...document.querySelectorAll("[onclick]")].find(x=>x.getAttribute("onclick")===code && usable(x));
+    const top = _dialogs.at(-1);
+    if(usable(target)) target.focus({preventScroll:true});
+    else if(top) document.getElementById(top.id).querySelector(".modal").focus();
+  }, 0);
+}
 function toggleCostRef() {
   const body = document.getElementById("cost-ref-body");
   const chev = document.getElementById("cost-ref-chev");
@@ -3710,7 +3756,7 @@ function renderWeaponRows() {
       </div>
       <div style="display:grid;grid-template-columns:repeat(${GAME.schema.weapon.edit.length},minmax(0,1fr));gap:6px">${weaponEditCellsHTML(w, i)}</div>
       <div class="form-group" style="margin-top:8px">
-        <label>Weapon Traits <span class="trait-edit-btn" onclick="openTraitPicker('weapon',${i})">edit</span></label>
+        <label>Weapon Traits <span role="button" tabindex="0" class="trait-edit-btn" onclick="openTraitPicker('weapon',${i})">edit</span></label>
         <div id="wtrait-display-${i}" style="font-size:11px;color:#8b949e;margin-top:4px">${traitTipHTML(w.traits||[], allWeaponTraits())||"None"}</div>
       </div>`;
     container.appendChild(div);
@@ -3889,10 +3935,8 @@ function openTraitPicker(target, wIdx) {
   const allT = target==="stand" ? allStandTraits() : allWeaponTraits();
   const curT = target==="stand" ? currentBuilderTraits : (builderWeapons[wIdx]?.traits||[]);
   curT.forEach(t => {
-    if(typeof t[3]==="number" && t[3]>0) {
-      const k = findTraitEntry(allT, t[0])?.[0];
-      if(k) traitPickerStepperCounts[k] = t[3];
-    }
+    const k = findTraitEntry(allT, t[0])?.[0];
+    if(k && traitIsStackable(allT[k])) traitPickerStepperCounts[k] = traitCount(t);
   });
   document.getElementById("trait-modal-title").textContent = target==="stand" ? "Stand Traits" : `Weapon ${wIdx+1} Traits`;
   const searchEl = document.getElementById("trait-picker-search");
@@ -3905,9 +3949,11 @@ function applyTraitsLive() {
   const traits = traitPickerTarget==="stand" ? allStandTraits() : allWeaponTraits();
   const checkboxes = document.querySelectorAll("#trait-modal-list input[type=checkbox]");
 
-  // Collect all currently-checked keys (checkboxes + steppers)
-  const checkedKeys = new Set();
-  checkboxes.forEach(cb => { if(cb.checked) checkedKeys.add(cb.value); });
+  // Start from what is already chosen, since a search hides rows, then let the
+  // visible checkboxes and the steppers have the last word.
+  const current = traitPickerTarget==="stand" ? currentBuilderTraits : builderWeapons[traitPickerWeaponIdx].traits;
+  const checkedKeys = new Set((current||[]).map(t=>findTraitEntry(traits,t[0])?.[0]).filter(k=>k && !traitIsStackable(traits[k])));
+  checkboxes.forEach(cb => { if(cb.checked) checkedKeys.add(cb.value); else checkedKeys.delete(cb.value); });
   Object.entries(traits).forEach(([key,val]) => {
     if(traitIsStackable(val) && (traitPickerStepperCounts[key]||0) > 0) checkedKeys.add(key);
   });
@@ -3920,9 +3966,7 @@ function applyTraitsLive() {
   });
   toDrop.forEach(key => { checkedKeys.delete(key); traitPickerStepperCounts[key] = 0; });
 
-  // Build final selected array preserving DOM order
-  const selected = [];
-  checkboxes.forEach(cb => { if(checkedKeys.has(cb.value)) selected.push(traits[cb.value]); });
+  const selected = Object.entries(traits).filter(([key,val]) => checkedKeys.has(key) && !traitIsStackable(val)).map(([,val]) => val);
   Object.entries(traits).forEach(([key,val]) => {
     if(!traitIsStackable(val)) return;
     const count = traitPickerStepperCounts[key]||0;
@@ -3994,7 +4038,7 @@ function calculateBuilder() {
 
   const tilesHTML = roleTiles.map(r => {
     const sel = r.key === builderSelectedRole;
-    return `<div style="text-align:center;padding:7px 10px;border-radius:8px;cursor:pointer;transition:opacity .1s;${
+    return `<div role="button" tabindex="0" style="text-align:center;padding:7px 10px;border-radius:8px;cursor:pointer;transition:opacity .1s;${
       sel ? "background:#0d1e36;border:1px solid #1f6feb" : "border:1px solid transparent;opacity:0.45"
     }" onclick="selectBuilderRole('${r.key}')">
       <div class="points-big" style="${sel ? "" : "font-size:20px;color:#8b949e"}">${r.pts}</div>
@@ -4052,7 +4096,7 @@ function calculateBuilder() {
     </div>
     <div class="builder-preview-label">Preview</div>
     <div style="margin-bottom:14px">${previewHTML}</div>
-    <div class="builder-breakdown-toggle" onclick="toggleBuilderBreakdown()">
+    <div role="button" tabindex="0" class="builder-breakdown-toggle" onclick="toggleBuilderBreakdown()">
       <span>Cost Breakdown</span>
       <span id="builder-breakdown-chev" style="color:#555">${builderBreakdownOpen ? '<i class="fa-solid fa-chevron-down"></i>' : '<i class="fa-solid fa-chevron-right"></i>'}</span>
     </div>
@@ -4878,7 +4922,7 @@ function renderLibFactionFilters() {
     all.map(p=>{
       const style = p.c ? `style="--fc:${p.c}"` : "";
       const active = libFilterFaction===p.v ? " active" : "";
-      return `<div class="pill${active}" ${style} onclick="setLibFactionFilter(this,'${p.v}')">${p.l}</div>`;
+      return `<div role="button" tabindex="0" class="pill${active}" ${style} onclick="setLibFactionFilter(this,'${p.v}')">${p.l}</div>`;
     }).join("");
 }
 
@@ -5097,11 +5141,15 @@ function openLibQuickAddPopover(unitId, btnEl) {
   popover.style.left = left + "px";
   popover.style.top = top + "px";
   popover.style.width = pw + "px";
+  popover._from = btnEl;
+  popover.querySelector("button").focus({preventScroll:true});
 }
 
 function closeLibQuickAddPopover() {
   const p = document.getElementById("lib-quick-add-popover");
-  if(p) p.style.display = "none";
+  if(!p || p.style.display === "none") return;
+  p.style.display = "none";
+  _returnFocus(p._from);
 }
 
 function libQuickAddUnit(unitId, bgId, unitType, btnEl) {
@@ -5228,7 +5276,7 @@ function renderFactionList() {
 
   const builtinHTML = builtins.map(f => {
     const n = unitsByFac[f.id]||0;
-    return `<div class="fac-builtin-row" onclick="showFactionDetail('${f.id}')">
+    return `<div role="button" tabindex="0" class="fac-builtin-row" onclick="showFactionDetail('${f.id}')">
       <div class="fac-builtin-icon" style="background:${f.color}1a;color:${f.color}"><i class="fa-solid fa-${f.icon}"></i></div>
       <span class="fac-builtin-name" style="color:${f.color}">${f.label}</span>
       <span style="font-size:10px;color:var(--text-faint)">${n} unit${n!==1?"s":""}</span>
@@ -5251,7 +5299,7 @@ function renderFactionList() {
           <div class="fac-card-header">
             <div class="fac-icon-box" style="background:${f.color}1a;color:${f.color}"><i class="fa-solid fa-${f.icon}"></i></div>
             <div style="flex:1;min-width:0">
-              <div class="fac-card-name" style="color:${f.color}">${esc(f.name)}</div>
+              <div role="button" tabindex="0" class="fac-card-name" style="color:${f.color}">${esc(f.name)}</div>
               ${f.description ? `<div class="fac-card-desc">${esc(f.description)}</div>` : ""}
             </div>
             <div class="fac-card-actions" onclick="event.stopPropagation()">
@@ -5361,7 +5409,7 @@ function renderFactionDetail() {
   if(tfs.length) {
     tfsSection = `<div class="fac-section">
       <div class="fac-section-head"><i class="fa-solid fa-shield-halved" style="font-size:9px"></i> Task Forces Restricted to this Faction <span class="fac-section-count">${tfs.length}</span></div>
-      ${tfs.map(tf=>`<div class="fac-tf-row" onclick="showPage('taskforces');selectTF('${tf.id}')">
+      ${tfs.map(tf=>`<div role="button" tabindex="0" class="fac-tf-row" onclick="showPage('taskforces');selectTF('${tf.id}')">
         <i class="fa-solid fa-shield-halved" style="color:var(--text-faint);font-size:12px"></i>
         <span class="fac-tf-name">${esc(tf.name)}</span>
         <span class="fac-tf-slots">${(tf.units||[]).length} slot${(tf.units||[]).length!==1?"s":""}</span>
@@ -5765,9 +5813,9 @@ function _tfRankPillsHTML(tf, slots) {
       : disabled
       ? `background:transparent;color:#333;border:1px solid #2a2a2a;cursor:not-allowed;opacity:.4;`
       : `background:transparent;color:${color};border:1px solid ${border}55;cursor:pointer;opacity:.75;`;
-    const onclick = !active && canUpgrade ? `onclick="setTFCommanderRank('${tf.id}','${key}')"` : "";
+    const onclick = !active && canUpgrade ? `role="button" tabindex="0" onclick="setTFCommanderRank('${tf.id}','${key}')"` : "";
     const remove = active && key !== "regular"
-      ? `<span onclick="setTFCommanderRank('${tf.id}','regular')" style="font-size:9px;color:#555;cursor:pointer;margin-left:3px;text-decoration:underline">remove</span>` : "";
+      ? `<span role="button" tabindex="0" onclick="setTFCommanderRank('${tf.id}','regular')" style="font-size:9px;color:#555;cursor:pointer;margin-left:3px;text-decoration:underline">remove</span>` : "";
     return `<span ${onclick} style="display:inline-flex;align-items:center;gap:2px;padding:2px 8px;border-radius:10px;font-size:9px;font-weight:bold;letter-spacing:.5px;${style}">${label}${active?` <i class="fa-solid fa-check" style="font-size:7px"></i>`:""}${remove}</span>`;
   }
   const scope = slots.army ? "in this army" : "total";
@@ -6246,7 +6294,7 @@ function renderAddUnitList() {
     const sel = addUnitSelectedId===u.id;
     const canAdd = !tf || canAddToSection(tf, addUnitTargetRole, u.class);
     if(!canAdd && !addUnitShowUnavailable) return "";
-    return `<div class="list-row" style="${sel?"border-color:#007eff;background:#1a2a4a":""};${!canAdd?"opacity:0.45":""}" onclick="addUnitSelectedId='${u.id}';addUnitSelectedType='';addUnitQty=1;renderAddUnitList();renderAddUnitTypeSelector()">
+    return `<div role="button" tabindex="0" class="list-row" style="${sel?"border-color:#007eff;background:#1a2a4a":""};${!canAdd?"opacity:0.45":""}" onclick="addUnitSelectedId='${u.id}';addUnitSelectedType='';addUnitQty=1;renderAddUnitList();renderAddUnitTypeSelector()">
       <div>
         ${classBadge(u.class)}
         <span style="font-weight:bold;margin-left:6px;color:${sel?"#007eff":"#fff"}">${esc(u.name)}</span>
@@ -6853,7 +6901,7 @@ function renderAssetPickerList() {
   }
   list.innerHTML = assets.map(a => {
     const sel = assetPickerSelectedId === a.id;
-    return `<div class="list-row" style="${sel?"border-color:#007eff;background:#1a2a1a":""}" onclick="assetPickerSelectedId='${a.id}';renderAssetPickerList()">
+    return `<div role="button" tabindex="0" class="list-row" style="${sel?"border-color:#007eff;background:#1a2a1a":""}" onclick="assetPickerSelectedId='${a.id}';renderAssetPickerList()">
       <div style="flex:1;min-width:0">
         <div style="font-weight:bold;color:${sel?"#4caf50":"#fff"};margin-bottom:2px">${esc(a.name)}${_assetFactionPill(a.faction)}${a.custom?`<span style="font-size:10px;color:#7986cb;margin-left:4px">Custom</span>`:""}</div>
         <div style="margin-bottom:3px">${_assetUsePills(a.use)}</div>
@@ -7195,7 +7243,7 @@ function _renderTransportList(faction) {
       ? GAME.cost.applySupportPremium(basePts + rawAdd) - GAME.cost.applySupportPremium(basePts)
       : rawAdd;
     const sel = _tpSelected === t.id;
-    return `<div onclick="_selectTransport('${t.id}')" style="display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:6px;margin-bottom:5px;cursor:pointer;border:1px solid ${sel?"var(--accent)":"var(--border-subtle)"};background:${sel?"#0d1b2e":"var(--surface-card)"}">
+    return `<div role="button" tabindex="0" onclick="_selectTransport('${t.id}')" style="display:flex;align-items:center;gap:10px;padding:9px 11px;border-radius:6px;margin-bottom:5px;cursor:pointer;border:1px solid ${sel?"var(--accent)":"var(--border-subtle)"};background:${sel?"#0d1b2e":"var(--surface-card)"}">
       <div style="width:30px;height:30px;border-radius:6px;background:var(--surface-raised);display:flex;align-items:center;justify-content:center;color:#7eb3ff;flex-shrink:0"><i class="fa-solid fa-truck"></i></div>
       <div style="flex:1;min-width:0">
         <div style="font-weight:bold;color:#e0e0e0;font-size:13px">${esc(t.name)}</div>
@@ -9075,7 +9123,7 @@ function _renderAddTFList() {
       const pts = tfPoints(tf);
       const sel = addTFSelectedId===tf.id;
       const overLimit = tfOverLimit(tf);
-      return `<div class="list-row" style="${sel?"border-color:#007eff;background:#0d1e36":overLimit?"border-color:#ef535055":""}" onclick="addTFSelectedId='${tf.id}';_renderAddTFList()">
+      return `<div role="button" tabindex="0" class="list-row" style="${sel?"border-color:#007eff;background:#0d1e36":overLimit?"border-color:#ef535055":""}" onclick="addTFSelectedId='${tf.id}';_renderAddTFList()">
         <div style="min-width:0">
           <div style="font-weight:bold;color:${sel?"#007eff":"#fff"};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(tf.name)}</div>
           <div style="font-size:11px;color:#8b949e;display:flex;align-items:center;gap:4px;flex-wrap:wrap">
@@ -9172,7 +9220,7 @@ function _renderBGUnitList() {
                  : assigned > 0 ? ` &bull; <span style="color:#66bb6a">${remaining} of ${slot.quantity} left</span>`
                  : "";
       const addQtyHint = (!unavailable && remaining > 1) ? ` <span style="color:#8b949e">(adds ${remaining})</span>` : "";
-      return `<div class="list-row" style="${sel?"border-color:#007eff;background:#0d1e36":unavailable?"opacity:.4;cursor:default":""}" onclick="${unavailable?"":"toggleBGUnitItem('"+slot.id+"')"}">
+      return `<div ${unavailable?"":'role="button" tabindex="0"'} class="list-row" style="${sel?"border-color:#007eff;background:#0d1e36":unavailable?"opacity:.4;cursor:default":""}" onclick="${unavailable?"":"toggleBGUnitItem('"+slot.id+"')"}">
         <div style="min-width:0">
           <div style="font-weight:bold;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(unit.name)}${addQtyHint}</div>
           <div style="font-size:11px;color:#8b949e">${slot.unitType||"unit"} &bull; ×${slot.quantity} &bull; ${slotPointValue(slot)} pts${note}</div>
@@ -9291,7 +9339,7 @@ function _renderBGTFList() {
       : partial
         ? ` &bull; <span style="color:#66bb6a">${remainingQty} / ${totalQty} remaining</span>`
         : ` &bull; ${totalQty} unit${totalQty!==1?"s":""}`;
-    return `<div class="list-row" style="${sel?"border-color:#007eff;background:#0d1e36":fullyAssigned?"opacity:.4;cursor:default":""}" onclick="${fullyAssigned?"":"bgTFSelectedId='"+tf.id+"';_renderBGTFList()"}">
+    return `<div ${fullyAssigned?"":'role="button" tabindex="0"'} class="list-row" style="${sel?"border-color:#007eff;background:#0d1e36":fullyAssigned?"opacity:.4;cursor:default":""}" onclick="${fullyAssigned?"":"bgTFSelectedId='"+tf.id+"';_renderBGTFList()"}">
       <div style="min-width:0">
         <div style="font-weight:bold;color:${sel?"#007eff":"#fff"};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(tf.name)}</div>
         <div style="font-size:11px;color:#8b949e;display:flex;align-items:center;gap:4px;flex-wrap:wrap">
@@ -10165,16 +10213,18 @@ _libFilterCollapsed = window.innerWidth <= 640;
 
 showPage("builder");
 
-// Close modals on background click. The free-pick add-units modal has its
-// own close path that re-renders the army detail behind it - route through
-// it so background-dismissal doesn't leave a stale view.
+// Dismiss a dialog through its own close button: some have a close path that
+// re-renders the page behind them.
+function _dismissDialog(id) { document.getElementById(id).querySelector(".modal-close").click(); }
 document.querySelectorAll(".modal-bg").forEach(mb=>{
-  mb.addEventListener("click",function(e){
-    if(e.target!==mb) return;
-    if(mb.id==="modal-fp-unit") { closeFPUnitModal(); return; }
-    mb.classList.remove("open");
-  });
+  mb.addEventListener("click",function(e){ if(e.target===mb) _dismissDialog(mb.id); });
 });
+
+// A control used by keyboard (detail 0) keeps focus when its click redraws it.
+document.addEventListener("click", function(e) {
+  const el = e.detail===0 && e.target.closest("[onclick],input[id]");
+  if(el) _returnFocus(el);
+}, true);
 
 // Close library quick-add popover on outside click
 document.addEventListener("mousedown", function(e) {
@@ -10198,12 +10248,19 @@ window.addEventListener("storage", function(e) {
 
 // Keyboard shortcuts
 document.addEventListener("keydown", function(e) {
-  // ESC closes quick-add popover
-  if(e.key === "Escape") closeLibQuickAddPopover();
+  if(e.key === "Escape" && !e.isComposing) {
+    if(_dialogs.length) _dismissDialog(_dialogs.at(-1).id);
+    else closeLibQuickAddPopover();
+  }
+  if((e.key === "Enter" || e.key === " ") && e.target.matches('[role="button"]')) {
+    e.preventDefault();
+    if(!e.repeat) e.target.click();
+  }
   // Undo (Ctrl+Z / Cmd+Z)
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key === "z") {
     const tag = document.activeElement && document.activeElement.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (_dialogs.length) return;   // would change the page hidden behind the dialog
     e.preventDefault();
     undoState();
   }

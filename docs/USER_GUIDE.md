@@ -414,6 +414,8 @@ clear the notice.
 
 ## 12. Tips & shortcuts
 
+- **Keyboard** - every control can be reached with **Tab** and used with **Enter**
+  or **Space**; **Escape** closes a dialog.
 - **Undo** - made a mistake? Press **Ctrl+Z** (or **Cmd+Z** on a Mac), or use the
   **Undo** button in the top bar. Undo history is per-session and isn't kept
   after a reload.
