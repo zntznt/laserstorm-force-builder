@@ -1,6 +1,6 @@
 # Review sequence
 
-For the seven stacked branches prepared in December 2026. Everything up to step 4
+For the ten stacked branches prepared in December 2026. Everything up to step 4
 is local and changes nothing. **Step 5 publishes to users.**
 
 ## 1. Check that nothing has moved
@@ -9,11 +9,11 @@ is local and changes nothing. **Step 5 publishes to users.**
 cd ~/repos/laserstorm-force-builder
 git fetch origin
 git log -1 --format=%h origin/main
-for b in data-safety save-and-access import-identity accessibility accessibility-followup release-readiness; do git log -1 --format="%h $b" fix/$b; done
+for b in data-safety save-and-access import-identity accessibility accessibility-followup release-readiness browser-compat trait-cost-decimal unreadable-limits; do git log -1 --format="%h $b" fix/$b; done
 ```
 
 Expected: `8d7d3d7`, then `2b72d42`, `c2639cc`, `74053a1`, `a41f5db`, `53aa705`,
-`fda99af`. If `main` has moved, stop: the stack has to be brought up to date and tested again first.
+`fda99af`, `c6838ec`, `c8aa84b`, `f2fdf7c`. Branch 10 is on top of those. If `main` has moved, stop: the stack has to be brought up to date and tested again first.
 
 ## 2. Read the changes, in this order
 
@@ -52,20 +52,23 @@ without both, use `fix/release-readiness` in steps 3 and 5.
 
 **Branch 8, `fix/trait-cost-decimal`,** is on top of branch 7: a custom trait's
 cost takes a dot, never a comma, and changes only when you change it. Read it with
-`git log -p --reverse fix/browser-compat..fix/trait-cost-decimal`. To include it, use it instead
-of `fix/browser-compat` in steps 3 and 5, with its worktree `trait-cost`. It needs
-branch 7's number fix, so don't revert `759966c` under it. The optional
+`git log -p --reverse fix/browser-compat..fix/trait-cost-decimal`. It needs branch 7's number fix, so don't revert `759966c` under it. The optional
 `prototype/strict-whole-numbers` changes the same lines: using both means resolving
 small conflicts in `index.html` and `tools/firefox_fields.js`.
 
-**Branch 9, `fix/unreadable-limits`,** is one commit on top of branch 8, with worktree
-`unreadable-limits`. With it, `tools/firefox_fields.js` has 18 tests. The prototype
-replaces the fields it repairs, so leave it out if you adopt the prototype.
+**Branch 9, `fix/unreadable-limits`,** is one commit on top of branch 8. The prototype
+replaces the fields it repairs, so with the prototype it isn't needed.
+
+**Branch 10, `fix/final-review`,** is on top of branch 9: a unit's own trait costs
+survive the trait picker, and `tools/compare_backup.js` for step 4.
+
+**To stop earlier than branch 10,** use that branch and its worktree in steps 3 and 5:
+`browser-compat`, `trait-cost` or `unreadable-limits`. Whatever is above it isn't published.
 
 ## 3. Run the tests on the top of the stack
 
 ```bash
-cd ~/repos/laserstorm-force-builder-worktrees/browser-compat
+cd ~/repos/laserstorm-force-builder-worktrees/final-review
 node --test tools/data_safety.test.js tools/import_identity.test.js tools/release.test.js
 npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install chromium
 node --test --test-concurrency=1 tools/ui.test.js tools/a11y.test.js tools/first_use.test.js
@@ -82,7 +85,7 @@ npx playwright install firefox
 node --test tools/firefox_fields.js
 ```
 
-Expected: 17 pass. That was measured with Firefox 151 and 159; this command installs
+Expected: 18 pass (17 up to branch 8). That was measured with Firefox 151 and 159; this command installs
 155. To use a Playwright and a Firefox you already have, put
 `PLAYWRIGHT=<folder of the playwright package> FIREFOX=<path to its firefox>` in
 front of the second command. It has to be Playwright's own Firefox.
@@ -91,7 +94,10 @@ front of the second command. It has to be Playwright's own Firefox.
 
 1. On the live site: Data, Full Backup, Download.
 2. Open `index.html` from the worktree above, and import that file on the Data page.
-3. Compare the points of a few armies with the live site. They must be the same.
+3. Compare the points of everything in that file with the published version:
+   `node tools/compare_backup.js <the file>`. It needs no browser and changes nothing.
+   It must say "All points are the same."; otherwise it names each unit, task force,
+   army and force that differs. It checks points, not how things look, so open an army too.
 4. Print one army. Import an army a friend sent, and read the report it shows.
 5. Repeat on a phone if you can.
 
@@ -102,17 +108,17 @@ are read" has to be decided before merging branch 7.
 
 ## 5. Publish: one merge
 
-Merge the **top** branch once. It contains the other six, so users never see a
+Merge the **top** branch once. It contains the other nine, so users never see a
 state in between.
 
-1. Push `fix/browser-compat` and open one pull request from it into `main`.
+1. Push `fix/final-review` and open one pull request from it into `main`.
    Pushing it starts no release and no deployment.
 2. Wait for both jobs of the Tests workflow. It runs for the first time there.
 3. Merge with a merge commit, so that it can be undone in one step. Pages then
    deploys.
 4. Open the live site, reload, and check that your own lists are there.
 
-In smaller steps, `main` may stop after branch 2, 3, 5, 6 or 7. **Never after 1 or 4.**
+In smaller steps, `main` may stop after any branch from 2 on, except 4. **Never after 1 or 4.**
 
 ## 6. If something is wrong
 

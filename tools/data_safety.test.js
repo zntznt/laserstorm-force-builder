@@ -4,6 +4,9 @@
 //
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { KEY, RESCUE, KINDS, boot, sample, bundleFor } = require('./test_app.js');
 
 // ---------------------------------------------------------------- injection
@@ -535,4 +538,21 @@ test('once another tab has replaced the damaged save, the notice names the other
   store[KEY] = JSON.stringify({ schemaVersion: 1, ...sample() });
   app.listeners.storage({ key: KEY, newValue: store[KEY] });
   assert.match(notice(app), /another tab/i);
+});
+
+test('comparing a backup between two versions names what changed, and only that', () => {
+  const { compare } = require('./compare_backup.js');
+  const now = process.env.APP_HTML || path.join(__dirname, '..', 'index.html');
+  const other = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'compare-')), 'index.html');
+  const backup = { app: 'laserstorm-army-builder', kind: 'full', data: sample() };
+  try {
+    assert.deepEqual(compare(now, now, backup), { count: { units: 2, 'task forces': 1, armies: 2, forces: 1 }, differences: [] });
+    const html = fs.readFileSync(now, 'utf8'), rule = 'const ptsSave = ci.baseSave - saveNumber;';
+    assert.ok(html.includes(rule));
+    fs.writeFileSync(other, html.replace(rule, 'const ptsSave = ci.baseSave - saveNumber + (unit.class==="afv" ? 5 : 0);'));
+    const { differences } = compare(now, other, backup);
+    assert.ok(differences.some(d => d.startsWith('unit "Trukk": unitPts was ')), differences.join('\n'));
+    assert.ok(!differences.some(d => d.startsWith('unit "Boyz')), differences.join('\n'));
+    assert.throws(() => compare(now, now, { ...backup, kind: 'army' }), /full backup/);
+  } finally { fs.rmSync(path.dirname(other), { recursive: true }); }
 });

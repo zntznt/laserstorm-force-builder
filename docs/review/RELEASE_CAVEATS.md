@@ -21,6 +21,7 @@ The branches are stacked: each contains the ones above it.
 | 7 | `fix/browser-compat` | Numbers typed in Firefox are no longer lost; "Skip to content" works in Chrome (broken by 4) |
 | 8 | `fix/trait-cost-decimal` | A custom trait's cost with a comma is refused instead of saved as another number; editing a trait's text no longer changes a unit's points |
 | 9 | `fix/unreadable-limits` | A limit the browser can't read no longer removes the saved one |
+| 10 | `fix/final-review` | Picking a trait no longer changes the costs a unit came with; a tool that compares your own lists with the published version |
 
 **Never merge 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the
@@ -100,7 +101,8 @@ target of an army that had 2000. `main` and branch 6 behave the same.
 - **Dialogs.** Up to branch 8, a limit the browser can't read (`1.500.000` in Firefox, a
   lone `.` in Chrome) in Edit Army, Edit Task Force, Edit Force or a trait's stack cap
   removes the saved limit without a message. Branch 9 refuses it, says so at the field
-  and keeps the saved one. An empty field still means no limit.
+  and keeps the saved one. An empty field still means no limit. So do `0` and `.5`, and
+  `1.5` becomes 1, as before.
 - **Unit size and stats** drop the same characters. What still can't be read gives the
   default, as before.
 - **A custom trait's cost** may be negative or a half. On branch 7, `0,5` is still 5 in
@@ -110,7 +112,9 @@ target of an army that had 2000. `main` and branch 6 behave the same.
   arrows. Costs already saved as 5 by mistake can't be told apart from real ones.
 - **A unit from a file with its own cost for a trait** keeps that cost, and its points,
   when you edit only the trait's name or description (branch 8). Until then, any edit
-  gave it your cost without a word. Changing the trait's cost still reaches every unit.
+  gave it your cost without a word. The trait picker did the same when any other trait
+  was ticked, until branch 10. Changing the trait's cost still reaches every unit;
+  typing the same cost again counts as no change.
 
 What the filter leaves is visible while you type. The exception is `1.500`: the
 field still shows it while 1 is used.
