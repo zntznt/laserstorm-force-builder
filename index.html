@@ -9729,7 +9729,6 @@ function _renderBGUnitList() {
   const list = document.getElementById("bg-unit-list");
   const countEl = document.getElementById("bg-unit-count");
   if(!army||!bg) return;
-  const inThisBG = new Set((bg.entries||[]).map(e=>e.slotId));
   const tfs = (army.taskForceIds||[]).map(id=>state.taskForces.find(t=>t.id===id)).filter(Boolean);
   if(!tfs.length) { list.innerHTML=`<div class="empty">This army has no task forces yet. Close this and use Add Task Force under Task Force Pool.</div>`; if(countEl) countEl.textContent=""; return; }
   let selectable = 0, totalSlots = 0;
@@ -9741,16 +9740,15 @@ function _renderBGUnitList() {
       const unit = unitById(slot.unitId);
       if(!unit) return "";
       totalSlots++;
-      const inThis = inThisBG.has(slot.id);
+      const here = (bg.entries||[]).find(e=>e.slotId===slot.id)?.qty || 0;
       const remaining = slotRemainingQty(army, slot);
       const assigned = slot.quantity - remaining;
-      const unavailable = inThis || remaining === 0;
+      const unavailable = remaining === 0;
       if(!unavailable) selectable++;
       if(unavailable && !bgUnitShowUnavailable) return "";
       const sel = bgUnitSelectedItems.has(slot.id);
-      const note = inThis ? " &bull; already in this group"
-                 : remaining === 0 ? " &bull; fully assigned"
-                 : assigned > 0 ? ` &bull; <span style="color:#66bb6a">${remaining} of ${slot.quantity} left</span>`
+      const note = remaining === 0 ? (here ? " &bull; already in this group" : " &bull; fully assigned")
+                 : assigned > 0 ? ` &bull; <span style="color:#66bb6a">${remaining} of ${slot.quantity} left</span>${here ? ` &bull; ${here} already here` : ""}`
                  : "";
       const addQtyHint = (!unavailable && remaining > 1) ? ` <span style="color:#8b949e">(adds ${remaining})</span>` : "";
       return `<div ${unavailable?'aria-disabled="true"':`role="button" tabindex="0" aria-pressed="${sel}"`} class="list-row" style="${sel?"border-color:#007eff;background:#0d1e36":unavailable?"opacity:.4;cursor:default":""}" onclick="${unavailable?"":"toggleBGUnitItem('"+slot.id+"')"}">
@@ -9785,14 +9783,22 @@ function toggleBGUnitItem(slotId) {
   _renderBGUnitList();
 }
 
+// Puts all that is still free of a stack into the group, on top of what it has there.
+function _assignRest(army, bg, tfId, slot) {
+  const rest = slotRemainingQty(army, slot);
+  if(rest <= 0) return;
+  if(!bg.entries) bg.entries=[];
+  const here = bg.entries.find(e=>e.slotId===slot.id);
+  if(here) here.qty = (here.qty||0) + rest;
+  else bg.entries.push({id:"bge_"+uid(), tfId, slotId:slot.id, qty:rest});
+}
+
 function confirmAddToBG() {
   if(!bgUnitSelectedItems.size) { closeModal("modal-army-bg-unit"); return; }
   const army = state.armies.find(a=>a.id===bgUnitTargetArmyId);
   const bg = army?.battleGroups?.find(b=>b.id===bgUnitTargetBgId);
   if(!army||!bg) return;
   bgUnitSelectedItems.forEach(slotId => {
-    // already an entry for this slot in this group? adjust it with the +/− stepper instead
-    if((bg.entries||[]).some(e=>e.slotId===slotId)) return;
     let tfId = null, slot = null;
     for(const tid of army.taskForceIds) {
       const tf = state.taskForces.find(t=>t.id===tid);
@@ -9800,10 +9806,7 @@ function confirmAddToBG() {
       if(s) { tfId=tid; slot=s; break; }
     }
     if(!tfId || !slot) return;
-    const remaining = slotRemainingQty(army, slot);
-    if(remaining <= 0) return;
-    if(!bg.entries) bg.entries=[];
-    bg.entries.push({id:"bge_"+uid(), tfId, slotId, qty:remaining});
+    _assignRest(army, bg, tfId, slot);
   });
   saveState();
   closeModal("modal-army-bg-unit");
@@ -9898,13 +9901,7 @@ function confirmAddTFToBG() {
   const bg = army?.battleGroups?.find(b=>b.id===bgTFTargetBgId);
   const tf = state.taskForces.find(t=>t.id===bgTFSelectedId);
   if(!army||!bg||!tf) return;
-  (tf.units||[]).forEach(slot => {
-    if((bg.entries||[]).some(e=>e.slotId===slot.id)) return;
-    const remaining = slotRemainingQty(army, slot);
-    if(remaining <= 0) return;
-    if(!bg.entries) bg.entries=[];
-    bg.entries.push({id:"bge_"+uid(), tfId:tf.id, slotId:slot.id, qty:remaining});
-  });
+  (tf.units||[]).forEach(slot => _assignRest(army, bg, tf.id, slot));
   saveState();
   closeModal("modal-army-bg-tf");
   renderArmyDetail();

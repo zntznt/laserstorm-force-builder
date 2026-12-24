@@ -643,6 +643,66 @@ test('mechanized cards stay side by side on a wide screen', async () => {
   assert.equal(a, b);
 });
 
+// ------------------------------------------------- moving units between groups
+// Five of one unit in a task force: 2 in group One, 1 in Two, 2 free. A second unit is all in One.
+async function openSplit() {
+  const d = data();
+  d.taskForces[0].units = [{ id: 'slot_1', unitId: 'std_reg_inf', role: 'core', unitType: 'unit', quantity: 5 }, { id: 'slot_2', unitId: 'custom_1', role: 'core', unitType: 'unit', quantity: 1 }];
+  const e = (id, slotId, qty) => ({ id, tfId: 'tf_1', slotId, qty });
+  d.armies = [{ ...d.armies[0], battleGroups: [{ id: 'g1', name: 'One', symbol: 'skull', entries: [e('e1', 'slot_1', 2), e('e2', 'slot_2', 1)] }, { id: 'g2', name: 'Two', symbol: 'star', entries: [e('e3', 'slot_1', 1)] }, { id: 'g3', name: 'Three', symbol: 'flag', entries: [] }] }];
+  d.expeditionaryForces = [];
+  await open(1200, 900, d);
+  await page.evaluate(() => { showPage('armies'); selectArmy('army_1'); });
+}
+const groups = () => page.evaluate(() => JSON.parse(localStorage.getItem('ls_army_builder')).armies[0].battleGroups.map(g => g.entries.map(e => [e.slotId, e.qty])));
+const deployed = () => page.evaluate(() => armyDeployedPoints(state.armies[0]));
+const inGroup = async (id, open_) => { await page.evaluate(id => selectBGTab('army_1', id), id); await page.locator(`[onclick^="${open_}("]`).filter({ visible: true }).first().click(); };
+for (const [how, add] of [
+  ['Add Unit', async () => {
+    await inGroup('g2', 'openArmyBGUnitModal');
+    const row = page.locator('#bg-unit-list [role=button]');
+    assert.equal(await row.count(), 1);
+    assert.match(await row.textContent(), /adds 2/);
+    assert.match(await row.textContent(), /1 already here/);
+    await row.click();
+    await page.click('#bg-unit-confirm-btn');
+  }],
+  ['Add Task Force', async () => {
+    await inGroup('g2', 'openBGTFModal');
+    await page.locator('#bg-tf-list [role=button]').click();
+    await page.click('#bg-tf-confirm-btn');
+  }],
+]) {
+  test(`${how} brings free units into a group that already has some of them`, async () => {
+    await openSplit();
+    const before = await deployed();
+    await add();
+    assert.deepEqual(await groups(), [[['slot_1', 2], ['slot_2', 1]], [['slot_1', 3]], []]);
+    const each = await page.evaluate(() => slotPointValue({ ...state.taskForces[0].units[0], quantity: 1 }));
+    assert.equal(await deployed(), before + 2 * each);
+    await page.click('#nav-undo-btn');
+    assert.deepEqual([(await groups())[1], await deployed()], [[['slot_1', 1]], before]);
+  });
+}
+test('moving a whole stack to a group that has some of it keeps the points', async () => {
+  await openSplit();
+  await inGroup('g2', 'openBGTFModal');
+  await page.locator('#bg-tf-list [role=button]').click();
+  await page.click('#bg-tf-confirm-btn');
+  const all = await deployed();
+  await page.evaluate(() => selectBGTab('army_1', 'g1'));
+  await page.locator('[onclick^="removeFromBG"]').filter({ visible: true }).first().click();
+  assert.ok(await deployed() < all);
+  await inGroup('g2', 'openArmyBGUnitModal');
+  await page.locator('#bg-unit-list [role=button]').click();
+  await page.click('#bg-unit-confirm-btn');
+  assert.deepEqual(await groups(), [[['slot_2', 1]], [['slot_1', 5]], []]);
+  assert.equal(await deployed(), all);
+  await inGroup('g3', 'openArmyBGUnitModal');   // now it is true
+  assert.match(await page.textContent('#bg-unit-list'), /every unit is already placed/i);
+  assert.equal(await page.isDisabled('#bg-unit-confirm-btn'), true);
+});
+
 // ----------------------------------------------------------------- keyboard
 test('every page can be reached and opened with Tab and Enter', async () => {
   for (const name of ['library', 'factions', 'taskforces', 'armies', 'forces', 'data', 'builder']) {
