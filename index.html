@@ -43,7 +43,7 @@
    ────────────────────────────────────────────────────────────────────────── */
 :root{
   --surface-nav:#010409;--surface-page:#0d1117;--surface-card:#161b22;--surface-raised:#21262d;--surface-hover:#30363d;
-  --border-subtle:#21262d;--border-default:#30363d;
+  --border-subtle:#21262d;--border-default:#30363d;--border-field:#768390;
   --text-bright:#fff;--text-primary:#e0e0e0;--text-secondary:#c9d1d9;--text-muted:#8b949e;--text-dim:#8b949e;--text-faint:#8b949e;--text-inactive:#8b949e;--text-mid:#aaa;
   --accent:#007eff;--accent-hover:#0052a3;--accent-tint:#0d1e36;--accent-light:#58a6ff;--accent-fill:#0066cc;
   --gold:#ffd700;--danger:#8b0000;--danger-hover:#cc0000;--success:#006622;--success-hover:#008833;--warn:#7a4000;--warn-hover:#cc6600;
@@ -53,7 +53,7 @@
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:var(--font-body);background:var(--surface-page);color:var(--text-primary);min-height:100vh}
 a{color:var(--accent-light)}
-@media(max-height:420px){header{position:static!important}}   /* magnified: leave room for the page */
+@media(max-height:280px){header{position:static!important}}   /* magnified a lot: leave room for the page; a phone on its side keeps the header */
 header{position:sticky;top:0;z-index:50;background:var(--surface-page)}   /* holds the "not saved" notice too, so it can't scroll away */
 nav{background:var(--surface-nav);border-bottom:2px solid var(--accent);display:flex;align-items:center;flex-wrap:wrap}
 .nav-brand{font-family:var(--font-display);color:var(--accent-light);font-size:22px;padding:10px 18px;letter-spacing:4px;white-space:nowrap}
@@ -76,8 +76,10 @@ nav{background:var(--surface-nav);border-bottom:2px solid var(--accent);display:
   .back-btn{min-height:32px}
   input.no-spin{min-height:32px}
   .exp-cat-name,.fac-card-name{min-height:28px;line-height:28px}
-  .weapon-builder input[type=text],.btn{min-height:32px}
+  .weapon-builder input[type=text],.btn,.exp-item,label:has(> input){min-height:32px}
 }
+::placeholder{color:var(--text-muted);opacity:1}
+input:not(:focus):not(.input-error),select:not(:focus),textarea:not(:focus):not(.input-error){border-color:var(--border-field)!important}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .skip-link{position:absolute;left:8px;top:-60px;z-index:60;padding:8px 14px;border-radius:6px;background:var(--accent-fill);color:var(--text-bright);font-weight:bold}
 .skip-link:focus{top:8px}
@@ -90,7 +92,7 @@ nav{background:var(--surface-nav);border-bottom:2px solid var(--accent);display:
 .btn-secondary{background:var(--surface-raised);color:var(--text-mid)}.btn-secondary:hover{background:var(--surface-hover);color:var(--text-bright)}
 .btn-sm{padding:4px 10px;font-size:11px}
 .btn-xs{padding:2px 7px;font-size:10px}
-label{display:block;font-size:11px;font-weight:bold;text-transform:uppercase;color:var(--text-muted);margin-bottom:3px}
+label,.form-label{display:block;font-size:11px;font-weight:bold;text-transform:uppercase;color:var(--text-muted);margin-bottom:3px}
 input[type=text],input[type=number],select,textarea{background:var(--surface-page);border:1px solid var(--border-default);color:var(--text-primary);padding:6px 10px;border-radius:6px;font-size:13px;width:100%;font-family:inherit}
 input[type=number]{width:70px}
 input:focus,select:focus,textarea:focus{border-color:var(--accent);outline:none}
@@ -591,7 +593,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
       <div class="card">
         <div class="card-title"><span role="heading" aria-level="2">Calculated Points</span></div>
         <div id="b-result"></div>
-        <div id="b-edit-hint" role="status" style="display:none;font-size:11px;color:#ffb74d;margin-top:10px"></div>
+        <div id="b-edit-hint" style="display:none;font-size:11px;color:#ffb74d;margin-top:10px"></div>
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
           <button class="btn btn-success" id="b-save-btn" onclick="saveToLibrary()">Save to Library</button>
           <button class="btn btn-secondary" id="b-new-btn" onclick="saveAsNewUnit()" style="display:none">Save as New Unit</button>
@@ -806,7 +808,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
       <div class="exp-toolbar">
         <button class="exp-mini-btn" onclick="exportSelectAll()"><i aria-hidden="true" class="fa-solid fa-check-double" style="font-size:10px"></i> Select all</button>
         <button class="exp-mini-btn" onclick="exportSelectNone()"><i aria-hidden="true" class="fa-solid fa-xmark" style="font-size:10px"></i> Clear</button>
-        <span class="exp-summary" id="export-summary">Nothing selected</span>
+        <span class="exp-summary" id="export-summary" role="status">Nothing selected</span>
       </div>
       <div class="exp-tree" id="export-picker"></div>
       <div id="data-export-msg" style="display:none;margin:12px 0 0"></div>
@@ -1493,10 +1495,10 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
         </select>
       </div>
       <div class="form-group" style="margin-bottom:12px">
-        <label>Requirements <span style="color:var(--text-faint);font-size:10px">(optional)</span></label>
+        <div class="form-label">Requirements <span style="color:var(--text-faint);font-size:10px">(optional)</span></div>
         <div id="ct-reqs-container" style="display:flex;flex-direction:column;gap:7px;margin-top:6px"></div>
         <div style="margin-top:8px">
-          <label style="margin-bottom:4px">Requires Trait <details style="display:inline;margin-left:3px"><summary style="display:inline;list-style:none;cursor:pointer;color:var(--accent-light);font-size:11px;font-weight:bold"><i aria-hidden="true" class="fa-solid fa-circle-info"></i></summary><div style="font-size:11px;color:var(--text-muted);margin-top:6px;line-height:1.5;font-weight:normal;text-transform:none;letter-spacing:0">Only built-in traits with no requirements of their own appear here. This keeps prerequisite chains simple and avoids circular dependencies. For more complex gating use faction or class requirements instead.</div></details></label>
+          <label for="ct-req-trait" style="margin-bottom:4px">Requires Trait <details style="display:inline;margin-left:3px"><summary aria-label="About required traits" style="display:inline;list-style:none;cursor:pointer;color:var(--accent-light);font-size:11px;font-weight:bold"><i aria-hidden="true" class="fa-solid fa-circle-info"></i></summary><div style="font-size:11px;color:var(--text-muted);margin-top:6px;line-height:1.5;font-weight:normal;text-transform:none;letter-spacing:0">Only built-in traits with no requirements of their own appear here. This keeps prerequisite chains simple and avoids circular dependencies. For more complex gating use faction or class requirements instead.</div></details></label>
           <select id="ct-req-trait" style="width:auto"></select>
         </div>
       </div>
@@ -2254,7 +2256,8 @@ function confirmBtn(btn, action, ms=5000, ask="CONFIRM") {
   }
   const { background, borderColor, color } = btn.style;
   btn._confirming = { html:btn.innerHTML, label:btn.getAttribute("aria-label"), style:{ background, borderColor, color } };
-  const name = btn._confirming.label || btn.textContent.trim() || btn.title;
+  const item = btn.closest('[role="group"][aria-label]');
+  const name = (btn._confirming.label || btn.textContent.trim() || btn.title) + (item ? " "+item.getAttribute("aria-label") : "");
   btn.textContent = ask;
   btn.setAttribute("aria-label", `Confirm: ${name}${ask==="CONFIRM" ? "" : ". "+ask}`);
   _announce(btn.getAttribute("aria-label"));
@@ -2710,8 +2713,8 @@ function renderBuilderStatInputs() {
   grid.innerHTML = GAME.schema.stats.map(f => {
     const e = f.edit;
     const inner = e.kind === "select"
-      ? `<select id="${e.id}" aria-label="${f.label}" onchange="${e.changeExpr||"calculateBuilder()"}"></select>`
-      : `<div class="stat-row">${e.before||""}<input type="number" id="${e.id}" aria-label="${f.label}" value="${e.value}" min="${e.min}" max="${e.max}" oninput="calculateBuilder()" onchange="calculateBuilder()">${e.after||""}</div>`;
+      ? `<select id="${e.id}" aria-label="${f.formLabel||f.label}" onchange="${e.changeExpr||"calculateBuilder()"}"></select>`
+      : `<div class="stat-row">${e.before||""}<input type="number" id="${e.id}" aria-label="${f.formLabel||f.label}" value="${e.value}" min="${e.min}" max="${e.max}" oninput="calculateBuilder()" onchange="calculateBuilder()">${e.after||""}</div>`;
     return `<div class="stat-block"><div class="stat-label">${f.formLabel||f.label}</div>${inner}</div>`;
   }).join("");
 }
@@ -2822,7 +2825,7 @@ function unitCardHTML(unit, actions, viewType="unit", opts={}) {
     ? `<span style="font-size:11px;color:var(--text-muted);flex-shrink:0;white-space:nowrap">${pts.unitSize} stand${pts.unitSize>1?"s":""}</span>`
     : "";
   return `
-    <div class="unit-card">
+    <div role="group" aria-label="${esc(unit.name)}" class="unit-card">
       <div class="unit-card-header">
         <div style="min-width:0">
           <div style="display:flex;align-items:baseline;gap:6px;min-width:0">
@@ -2901,7 +2904,7 @@ function mechPairCardHTML(infUnit, tuUnit, n, actionsHTML, viewType, opts={}) {
   }
   const tuPtsVal = calcPoints(tuUnit).perStand;
   const transportTag = `<span class="badge" style="background:#1a2a1a;color:#66bb6a;border:1px solid #66bb6a44">Transport</span>`;
-  return `<div class="unit-card" style="padding:0;overflow:hidden">
+  return `<div role="group" aria-label="${esc(infUnit.name)}" class="unit-card" style="padding:0;overflow:hidden">
     <div class="mech-pair">
       ${halfInner(infUnit, viewType, {tfBadge: opts.tfBadge||""})}
       <div class="mech-link">
@@ -3059,7 +3062,7 @@ function renderExportPicker(){
       <div class="exp-cat-head" onclick="toggleExportCatCollapse('${c.key}')">
         <input type="checkbox" class="exp-cb" id="exp-cat-cb-${c.key}" aria-label="All ${esc(c.label)}" onclick="toggleExportCategory('${c.key}',event)">
         <span class="exp-cat-icon"><i aria-hidden="true" class="fa-solid fa-${c.icon}"></i></span>
-        <span role="button" tabindex="0" class="exp-cat-name">${esc(c.label)}</span>
+        <span role="button" tabindex="0" class="exp-cat-name" aria-expanded="${open}">${esc(c.label)}</span>
         <span class="exp-cat-count">${items.length}</span>
         <span class="exp-cat-sel" id="exp-cat-sel-${c.key}" ${sel.size?'':'style="display:none"'}>${sel.size} picked</span>
         <span class="exp-cat-chev"><i aria-hidden="true" class="fa-solid fa-chevron-right"></i></span>
@@ -3104,7 +3107,10 @@ function toggleExportCategory(catKey, ev){
 function toggleExportCatCollapse(catKey){
   _exportOpenCats[catKey] = !_exportOpenCats[catKey];
   const catEl = document.querySelector('.exp-cat[data-cat="'+catKey+'"]');
-  if(catEl) catEl.classList.toggle("open", !!_exportOpenCats[catKey]);
+  if(catEl) {
+    catEl.classList.toggle("open", !!_exportOpenCats[catKey]);
+    catEl.querySelector(".exp-cat-name").setAttribute("aria-expanded", !!_exportOpenCats[catKey]);
+  }
 }
 
 function exportSelectAll(){
@@ -3943,7 +3949,8 @@ function _returnFocus(el) {
   setTimeout(()=>{
     if(el && el.closest(".modal-bg:not(.open)")) return;   // a dialog's own close button; closeModal returns focus
     const usable = x => x && x.isConnected && x.offsetParent && !x.closest("[inert]");
-    if(usable(document.activeElement)) return;   // focus was moved on purpose, or never lost
+    const at = document.activeElement;
+    if(usable(at) && !at.matches(".page,.modal")) return;   // focus was moved on purpose, or never lost
     const target = usable(el) ? el : id ? document.getElementById(id)
       : code && [...document.querySelectorAll("[onclick]")].find(x=>x.getAttribute("onclick")===code && usable(x));
     const top = _dialogs.at(-1);
@@ -4499,6 +4506,7 @@ function saveToLibrary(rename=false) {
         document.getElementById("b-edit-hint").innerHTML =
           `You are still editing <strong>${esc(oldName)}</strong>. Rename it to <strong>${esc(unit.name)}</strong>, or use Save as New Unit to keep both?
           <button class="trait-edit-btn" onclick="saveToLibrary(true)">Rename</button>`;
+        _announce(document.getElementById("b-edit-hint").textContent);
         return;
       }
       unit.id = editingUnitId;
@@ -5420,7 +5428,7 @@ function renderLibrary() {
       ? ` <span style="color:var(--text-faint)">&bull; ${roleHidden} can't be fielded as ${roleLabel}</span>`
       : "";
     clearTimeout(_libAnnounceTimer);
-    if(document.activeElement===document.getElementById("lib-search")) _libAnnounceTimer = setTimeout(()=>_announce(units.length ? countEl.textContent : list.textContent), 400);
+    if(document.activeElement.closest(".lib-search-wrap,.lib-filter-panel")) _libAnnounceTimer = setTimeout(()=>_announce(units.length ? countEl.textContent : list.textContent), 400);
     countEl.innerHTML = units.length
       ? `<strong style="color:var(--text-secondary)">${units.length}</strong> unit${units.length!==1?"s":""}${roleNote}`
       : "";
@@ -5838,7 +5846,7 @@ function renderFactionDetail() {
         <i aria-hidden="true" class="fa-solid fa-${icon}"></i>
       </div>
       <div style="flex:1;min-width:0">
-        <div class="fac-hero-name" style="color:${color}">${esc(name)}</div>
+        <div role="heading" aria-level="2" class="fac-hero-name" style="color:${_ink(color)}">${esc(name)}</div>
         ${desc ? `<div class="fac-hero-desc">${esc(desc)}</div>` : ""}
         ${isBuiltin ? `<div style="margin-top:8px"><span style="font-size:10px;font-weight:700;padding:2px 9px;border-radius:8px;background:var(--surface-raised);color:var(--text-muted);border:1px solid var(--border-subtle);letter-spacing:.5px">BUILT-IN</span></div>` : ""}
       </div>
@@ -6494,7 +6502,7 @@ function renderTFDetail() {
   panel.innerHTML = breadcrumb + `<div class="card">
     <div class="card-title">
       <div>
-        <span>${esc(tf.name)}</span>
+        <span role="heading" aria-level="2">${esc(tf.name)}</span>
         ${deployedBadge}
       </div>
       <div style="display:flex;gap:6px">
@@ -7819,6 +7827,7 @@ function setBGSymbol(armyId, bgId, sym) {
   bgSymbolPickerBgId = null;
   saveState();
   renderArmyDetail();
+  _returnFocus(`openBGSymbolPicker('${armyId}','${bgId}')`);
 }
 
 function setBGIconMode(armyId, mode) {
@@ -7861,10 +7870,10 @@ function saveBGName(armyId, bgId) {
   const army = state.armies.find(a=>a.id===armyId);
   const bg = army?.battleGroups?.find(b=>b.id===bgId);
   const inp = document.getElementById("bg-name-inp-"+bgId);
-  if(bg && inp) bg.name = inp.value.trim() || bg.name;
+  const name = inp ? inp.value.trim() : "";
   editingBGId = null;
-  saveState();
-  _afterPress(()=>{ renderArmyDetail(); _returnFocus(`startBGNameEdit('${bgId}')`); });
+  if(bg && name && name !== bg.name) { bg.name = name; saveState(); }
+  _afterPress(renderArmyDetail, `startBGNameEdit('${bgId}')`);
 }
 
 function cancelBGNameEdit() {
@@ -8441,7 +8450,7 @@ function renderArmyDetail() {
           Use <strong style="color:var(--text-muted)">Add Unit</strong> above to start building this group
         </div>`;
       })() : "";
-      return `${toolbarHTML}${pickerHTML}${bgHintHTML}${bgNotesHTML}${entriesHTML}${bgEmptyHTML}`;
+      return `<div data-group="${bg.id}">${toolbarHTML}${pickerHTML}${bgHintHTML}${bgNotesHTML}${entriesHTML}${bgEmptyHTML}</div>`;
   }
   const activeBG = bgList.find(b => b.id === activeBGTabId);
   const bgCardBodyHTML = activeBG ? _armyBGCardBody(activeBG) : "";
@@ -8538,7 +8547,7 @@ function renderArmyDetail() {
   panel.innerHTML = breadcrumb + `<div class="card">
     <div class="card-title">
       <div>
-        <span style="display:flex;align-items:center;gap:10px">${armyIconBtn}${esc(army.name)} ${fpTag}</span>
+        <span style="display:flex;align-items:center;gap:10px">${armyIconBtn}<span role="heading" aria-level="2">${esc(army.name)}</span> ${fpTag}</span>
         ${efDeployedBadge}
       </div>
       <div style="display:flex;gap:6px">
@@ -8564,7 +8573,7 @@ function renderArmyDetail() {
           <input type="number" class="no-spin" min="0" step="50" value="${army.pointsLimit||""}" placeholder="-"
             title="Set a points target for this army"
             style="width:52px;background:var(--surface-raised);border:1px solid var(--border-subtle);border-radius:4px;color:${overPtsLimit?"#ef5350":"var(--text-primary)"};font-size:14px;font-weight:bold;padding:1px 5px;text-align:center;font-family:inherit"
-            onchange="setArmyPtsLimit('${army.id}',this.value)"
+            id="army-pts-target" onchange="setArmyPtsLimit('${army.id}',this.value)"
             onkeydown="if(event.key==='Enter')this.blur()">
           <button class="qty-btn" title="Increase target" aria-label="Raise points target" onclick="stepArmyPtsLimit('${army.id}',50)">+</button>
           <span style="font-size:11px;color:var(--text-muted)">pts</span>
@@ -9260,6 +9269,7 @@ function _renderFPUnitList() {
   const search = document.getElementById("fp-unit-search").value.trim().toLowerCase();
   const filtered = allUnits().filter(u => fpUnitMatchesFaction(u, army) && u.name.toLowerCase().includes(search));
 
+  if(search) _announce(filtered.length ? `${filtered.length} unit${filtered.length===1?"":"s"}` : "No units match this search");
   if(!filtered.length) {
     listEl.innerHTML = `<div style="font-size:12px;color:var(--text-faint);font-style:italic;padding:8px 0">No units ${search?"match this search":"in the library"}${army.faction?" within the faction restriction":""}.</div>`;
     return;
@@ -9333,13 +9343,21 @@ function changeFPEntryQty(armyId, bgId, entryId, delta) {
   renderArmyDetail();
 }
 
+// After a removal: the card that took its place, or the last one, or the group
+function _focusEntry(bgId, at) {
+  const cards = document.querySelectorAll(`[data-group="${bgId}"] [role="group"]`), card = cards[Math.min(at, cards.length-1)];
+  if(card) { card.tabIndex = -1; card.focus({preventScroll:true}); }
+}
 function removeFPEntry(armyId, bgId, entryId) {
   const army = state.armies.find(a=>a.id===armyId);
   const bg = army && (army.battleGroups||[]).find(b=>b.id===bgId);
   if(!bg) return;
+  const at = (bg.entries||[]).findIndex(e=>e.id===entryId), gone = bg.entries[at];
   bg.entries = (bg.entries||[]).filter(e=>e.id!==entryId);
   saveState();
   renderArmyDetail();
+  _announce(`Removed ${(unitById(gone.unitId)||{}).name||"unit"}`);
+  _focusEntry(bgId, at);
 }
 
 function openNewArmyModal() {
@@ -9367,7 +9385,7 @@ function setArmyPtsLimit(armyId, rawVal) {
   const n = parseInt(rawVal, 10);
   army.pointsLimit = (!isNaN(n) && n > 0) ? n : null;
   saveState();
-  _afterPress(()=>{ renderArmyList(); renderArmyDetail(); });
+  _afterPress(()=>{ renderArmyList(); renderArmyDetail(); }, document.getElementById("army-pts-target"));
 }
 
 function stepArmyPtsLimit(armyId, delta) {
@@ -9692,9 +9710,12 @@ function removeFromBG(armyId, bgId, entryId) {
   const army = state.armies.find(a=>a.id===armyId);
   const bg = army?.battleGroups?.find(b=>b.id===bgId);
   if(!bg) return;
+  const at = (bg.entries||[]).findIndex(e=>e.id===entryId), gone = bg.entries[at];
   bg.entries = (bg.entries||[]).filter(e=>e.id!==entryId);
   saveState();
   renderArmyDetail();
+  _announce(`Removed ${(unitById((state.taskForces.find(t=>t.id===gone.tfId)?.units||[]).find(x=>x.id===gone.slotId)?.unitId)||{}).name||"unit"}`);
+  _focusEntry(bgId, at);
 }
 
 function clearBG(armyId, bgId) {
@@ -10159,7 +10180,7 @@ function renderForceDetail() {
   const agViolActive = viol.violatingIds.has(activeAGTabId||"");
   panel.innerHTML = breadcrumb + `<div class="card">
     <div class="card-title">
-      <span style="display:flex;align-items:center;gap:10px">${forceIconBtn}${esc(force.name)}</span>
+      <span style="display:flex;align-items:center;gap:10px">${forceIconBtn}<span role="heading" aria-level="2">${esc(force.name)}</span></span>
       <div style="display:flex;gap:6px">
         <button class="trait-edit-btn" onclick="openPrintModal('force','${force.id}')"><i aria-hidden="true" class="fa-solid fa-print"></i> Print</button>
         <button class="trait-edit-btn" onclick="exportForce('${force.id}')"><i aria-hidden="true" class="fa-solid fa-share-nodes"></i> Export</button>
@@ -10229,6 +10250,7 @@ function setAGSymbol(forceId, agId, sym) {
   if(ag) { ag.symbol=sym; saveState(); }
   agSymbolPickerAgId = null;
   renderForceDetail();
+  _returnFocus(`openAGSymbolPicker('${forceId}','${agId}')`);
 }
 
 function startAGNameEdit(agId) {
@@ -10253,11 +10275,10 @@ function saveAGName(forceId, agId) {
   if(ag) {
     const inp = document.getElementById("ag-name-inp-"+agId);
     const val = inp ? inp.value.trim() : "";
-    if(val) ag.name = val;
+    if(val && val !== ag.name) { ag.name = val; saveState(); }
   }
   editingAGId = null;
-  saveState();
-  _afterPress(()=>{ renderForceDetail(); _returnFocus(`startAGNameEdit('${agId}')`); });
+  _afterPress(renderForceDetail, `startAGNameEdit('${agId}')`);
 }
 
 function openAddArmyEFModal(forceId, agId) {
@@ -10568,14 +10589,28 @@ _libFilterCollapsed = window.innerWidth <= 640;
 
 showPage("builder");
 
-// Leaving a field can redraw the page between mouse-down and mouse-up, so the
-// button being pressed would vanish before its click. Redraw once it's released.
-let _pointerDown = false;
-["pointerdown","pointerup","pointercancel"].forEach(t=>document.addEventListener(t, ()=>{ _pointerDown = t==="pointerdown"; }, true));
-function _afterPress(redraw) {
-  if(!_pointerDown) { redraw(); return; }
-  const done = () => { document.removeEventListener("pointerup",done,true); document.removeEventListener("pointercancel",done,true); setTimeout(redraw,0); };
-  document.addEventListener("pointerup",done,true); document.addEventListener("pointercancel",done,true);
+// Leaving a field redraws the page. If that happens between pressing and releasing
+// a button, the button is gone before its click, so wait for the release. (Mouse
+// events, because a tap sends its pointer events before focus moves.) Afterwards
+// focus goes to the same control in the new page, or to "fallback" (a control,
+// or the handler of one).
+let _mouseDown = false;
+["mousedown","mouseup","dragend"].forEach(t=>document.addEventListener(t, ()=>{ _mouseDown = t==="mousedown"; }, true));
+function _afterPress(redraw, fallback) {
+  const run = () => setTimeout(()=>{
+    const at = document.activeElement;
+    const armed = [...document.querySelectorAll("button")].find(b=>b._confirming);   // "are you sure?" just asked
+    redraw();
+    if(armed && !armed.isConnected) {
+      clearTimeout(armed._confirmTimer);
+      const twin = [...document.querySelectorAll("button")].find(b=>b.getAttribute("onclick")===armed.getAttribute("onclick"));
+      if(twin) twin.click();   // ask it again on the new button
+    }
+    _returnFocus(at && at !== document.body ? at : fallback);
+  }, 0);
+  if(!_mouseDown) { run(); return; }
+  const done = () => { ["mouseup","dragend"].forEach(t=>document.removeEventListener(t,done,true)); run(); };
+  ["mouseup","dragend"].forEach(t=>document.addEventListener(t,done,true));
 }
 
 // Dismiss a dialog through its own close button: some have a close path that

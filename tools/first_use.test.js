@@ -165,7 +165,10 @@ test('Add Selected waits for a selection', async () => {
 });
 test('a page opens at its top, and its name is readable in the navigation when there is room', async () => {
   await open(390, 844, data());
-  await page.evaluate(() => scrollTo(0, 900));
+  await page.click('#tab-library');   // drawn once, so it is long enough to open partway down
+  await page.click('#tab-builder');
+  await page.evaluate(() => scrollTo(0, 700));
+  assert.ok(await page.evaluate(() => scrollY) > 300);
   await page.click('#tab-library');
   assert.equal(await page.evaluate(() => scrollY), 0);
   assert.ok((await page.locator('#page-builder #b-name').evaluate(e => { showPage('builder'); return e.getBoundingClientRect().width; })) > 200);
@@ -282,6 +285,13 @@ test('deleting says so for templates and expeditionary forces too', async () => 
   await page.evaluate(() => { showPage('armies'); selectArmy('army_1'); });
   const armyDel = page.locator('[onclick*="deleteArmy(\'army_1\')"]').first();
   await armyDel.click(); assert.match(await armyDel.textContent(), /1 expeditionary force/);
+});
+test('a unit used only as a transport counts as in use', async () => {
+  const d = data();
+  d.taskForces[0].units[0].transport = 'custom_2';
+  d.armies[1].battleGroups[0].entries[0].transport = 'custom_2';
+  await open(1200, 900, d);
+  assert.equal(await page.evaluate(() => _unitUse('custom_2')), '1 task force, 2 armies');
 });
 test('an empty file is reported, and Import never acts on text that was replaced', async () => {
   await open(1200, 900, data());

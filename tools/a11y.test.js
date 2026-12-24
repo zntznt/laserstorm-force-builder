@@ -275,3 +275,129 @@ test('looking at everything changes nothing that is stored', async () => {
   await eachView(1200, 900, async () => {});
   assert.deepEqual(JSON.parse(await page.evaluate(() => localStorage.getItem('ls_army_builder'))), JSON.parse(saved));
 });
+
+// ------------------------------------------------------------- second review
+test('on a touch screen the first tap after typing is not lost either', async () => {
+  await open(390, 844, rich(), { hasTouch: true, isMobile: true });
+  const tap = async sel => { await page.locator(sel).first().scrollIntoViewIfNeeded(); await page.waitForTimeout(60); const b = await page.locator(sel).first().boundingBox(); await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(120); };
+  const add = '[onclick="openFPBGUnitModal(\'army_2\',\'bg_2\')"]';
+  await page.evaluate(() => { showPage('armies'); selectArmy('army_2'); startBGNameEdit('bg_2'); });
+  await page.waitForFunction(() => document.activeElement.id === 'bg-name-inp-bg_2');
+  await page.keyboard.type('Vanguard');
+  await tap(add);
+  assert.ok(await page.isVisible('#modal-fp-unit'));
+  await page.evaluate(() => closeFPUnitModal());
+  await page.locator('#page-armies input[type="number"]').focus();
+  await page.fill('#page-armies input[type="number"]', '900');
+  await tap('[onclick="stepArmyPtsLimit(\'army_2\',50)"]');
+  const army = await page.evaluate(() => state.armies[1]);
+  assert.deepEqual([army.battleGroups[0].name, army.pointsLimit], ['Vanguard', 950]);
+});
+test('a delete pressed straight after typing stays armed through the redraw', async () => {
+  await open(1200, 900, rich());
+  await page.evaluate(() => { showPage('armies'); selectArmy('army_2'); startBGNameEdit('bg_2'); });
+  await page.waitForFunction(() => document.activeElement.id === 'bg-name-inp-bg_2');
+  await page.keyboard.type('Vanguard');
+  const clear = page.locator('[onclick*="clearBG(\'army_2\'"]').first();
+  const b = await clear.boundingBox();
+  await page.mouse.move(b.x + 5, b.y + 5); await page.mouse.down(); await page.waitForTimeout(80); await page.mouse.up(); await page.waitForTimeout(80);
+  assert.equal(await clear.textContent(), 'CONFIRM');
+  await clear.click();
+  assert.equal(await page.evaluate(() => state.armies[1].battleGroups[0].entries.length), 0);
+});
+test('the "not saved" notice stays on screen in every phone position', async () => {
+  for (const [w, h] of [[844, 390], [740, 360], [667, 375], [390, 844]]) {
+    await open(w, h, rich());
+    await page.evaluate(() => { showPage('armies'); selectArmy('army_2'); _unsavedJSON = 'x'; _showUnsavedNotice(); scrollTo(0, 500); });
+    const r = await page.evaluate(() => { const b = document.getElementById('unsaved-banner').getBoundingClientRect(); return [b.top, b.bottom]; });
+    assert.ok(r[0] >= 0 && r[1] <= h, `${w}x${h}: ${r}`);
+  }
+});
+test('focus survives setting a points target, removing an entry and choosing a symbol', async () => {
+  await open(1200, 900, rich());
+  await page.evaluate(() => { showPage('armies'); selectArmy('army_2'); });
+  const where = () => page.evaluate(() => { const e = document.activeElement; return [e.tagName, e.id || e.getAttribute('onclick') || e.getAttribute('aria-label') || '']; });
+  const input = '#page-armies input[type="number"]';
+  await page.focus(input); await page.keyboard.type('5'); await page.keyboard.press('Enter'); await page.waitForTimeout(80);
+  assert.equal((await where())[0], 'INPUT');
+  await page.keyboard.type('5'); await page.keyboard.press('Tab'); await page.waitForTimeout(80);
+  assert.match((await where())[1], /stepArmyPtsLimit\('army_2',50\)/);
+  await page.locator('[onclick^="openBGSymbolPicker"]').first().focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(80);
+  await page.locator('[onclick^="setBGSymbol"]').nth(3).focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(80);
+  assert.match((await where())[1], /openBGSymbolPicker/);
+  await page.locator('[onclick^="removeFPEntry"]').first().focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(80);
+  assert.equal((await where())[1], 'Pact Rifles');
+});
+test('each field carries its own label', async () => {
+  await open(1200, 900, rich());
+  const expected = {
+    [`showPage('builder')`]: { 'b-name': 'Unit Name', 'b-class': 'Class', 'b-faction': 'Faction', 'b-unit-size': 'Size', 'b-description': 'Description', 'b-speed': 'Speed', 'b-morale': 'Morale' },
+    [`openNewTFModal()`]: { 'tf-new-name': 'Task Force Name', 'tf-commander': 'Commander', 'tf-notes': 'Notes|Description', 'tf-points-limit': 'Points' },
+    [`openNewArmyModal()`]: { 'army-new-name': 'Army Name', 'army-faction': 'Faction', 'army-bg-count': 'Battle Groups', 'army-points-limit': 'Points', 'army-notes': 'Notes|Description' },
+    [`openNewForceModal()`]: { 'force-new-name': 'Name', 'force-ag-count': 'Army Groups', 'force-points-target': 'Points' },
+    [`openCustomTraitModal()`]: { 'ct-name': 'Name', 'ct-cost': 'Cost', 'ct-type': 'Type', 'ct-req-trait': 'Requires Trait', 'ct-description': 'Description', 'ct-stackcap': 'Stack cap' },
+    [`openCompareArmiesModal('army_1')`]: { 'cmp-army-a': 'Army', 'cmp-army-b': 'Army' },
+  };
+  for (const [code, fields] of Object.entries(expected)) {
+    await page.evaluate(code);
+    for (const [id, name] of Object.entries(fields)) {
+      const got = await page.evaluate(id => { const e = document.getElementById(id); return e ? e.getAttribute('aria-label') || [...e.labels].map(l => l.textContent).join(' ') : 'NO SUCH FIELD'; }, id);
+      assert.match(got, new RegExp(name, 'i'), id);
+    }
+    await page.evaluate(() => { while (_dialogs.length) closeModal(_dialogs.at(-1).id); });
+  }
+});
+test('steppers go the way they say, and repeated buttons say whose they are', async () => {
+  await open(1200, 900, rich());
+  const qty = () => page.evaluate(() => state.armies[1].battleGroups[0].entries[0].qty);
+  await page.evaluate(() => { showPage('armies'); selectArmy('army_2'); });
+  const card = page.getByRole('group', { name: 'Regular Infantry' }).first(), start = await qty();
+  await card.getByRole('button', { name: 'More' }).click(); assert.equal(await qty(), start + 1);
+  await card.getByRole('button', { name: 'Fewer' }).click(); assert.equal(await qty(), start);
+  await page.evaluate(() => showPage('library'));
+  const del = page.getByRole('group', { name: 'Pact Rifles' }).getByRole('button', { name: 'Delete' });
+  await del.click();
+  assert.match(await page.locator('[aria-label^="Confirm"]').getAttribute('aria-label'), /Pact Rifles/);
+  await page.evaluate(() => { showPage('taskforces'); selectTF('tf_1'); openTransportPickerTF('tf_1', 'slot_1'); });
+  const rows = page.locator('#modal-transport [role="button"]');
+  await rows.first().click();
+  assert.equal(await rows.first().getAttribute('aria-pressed'), 'true');
+});
+test('filter results, an empty search, the export count and removals are announced', async () => {
+  await open(1200, 900, rich());
+  await listen();
+  await page.click('#tab-library');
+  await page.click('#lib-filters [data-filter="beh"]'); await heard(/\d+ units?/);
+  await page.evaluate(() => { said.length = 0; showPage('armies'); selectArmy('army_2'); openFPBGUnitModal('army_2', 'bg_2'); });
+  await page.fill('#fp-unit-search', 'zzzz'); await heard(/no units match/);
+  await page.keyboard.press('Escape');
+  await page.locator('[onclick^="removeFPEntry"]').first().click(); await heard(/removed regular infantry/);
+  await page.click('#tab-data');
+  await page.click('[onclick="exportSelectAll()"]'); await heard(/selected/);
+  await page.locator('.exp-cat-name').first().click();
+  assert.equal(await page.locator('.exp-cat-name').first().getAttribute('aria-expanded'), 'true');
+});
+test('placeholders and the edges of fields can be seen', async () => {
+  await open(1200, 900, rich());
+  const ratios = await page.evaluate(() => {
+    const parse = c => c.match(/[\d.]+/g).map(Number), lum = c => c.slice(0, 3).map(v => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    return [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=color]),select,textarea')].map(e => {
+      const s = getComputedStyle(e), bg = parse(s.backgroundColor), ph = getComputedStyle(e, '::placeholder');
+      return [e.id || e.placeholder, e.placeholder ? ratio(parse(ph.color), bg) * +ph.opacity : 9, ratio(parse(s.borderTopColor), [22, 27, 34])];
+    }).filter(([, a, b]) => a < 4.5 || b < 3);
+  });
+  assert.deepEqual(ratios, []);
+});
+test('every detail view has a heading with its name, and an unchanged rename is not a change', async () => {
+  await open(1200, 900, rich());
+  for (const [code, name] of [[`showPage('factions');showFactionDetail('fac_1')`, 'Pact'], [`showPage('taskforces');selectTF('tf_1')`, 'First'], [`showPage('armies');selectArmy('army_1')`, 'Host'], [`showPage('forces');selectForce('ef_1')`, 'Push']]) {
+    await page.evaluate(code);
+    assert.ok(await page.getByRole('heading', { name }).count() > 0, name);
+  }
+  await page.evaluate(() => { showPage('armies'); selectArmy('army_2'); startBGNameEdit('bg_2'); });
+  await page.waitForFunction(() => document.activeElement.id === 'bg-name-inp-bg_2');
+  const steps = await page.evaluate(() => _undoStack.length);
+  await page.keyboard.press('Enter'); await page.waitForTimeout(60);
+  assert.equal(await page.evaluate(() => _undoStack.length), steps);
+});

@@ -338,8 +338,11 @@ through everything.
   `_ink(color)`, which lightens it for display and never changes the stored value.
 - **Redrawing after an inline edit** goes through `_afterPress()`, or the click
   that ended the edit is lost.
+  It also keeps an armed "are you sure?" armed and returns focus.
 - **The builder form** is replaced only by code that calls `_keepUnit()` first when
-  `_builderDirty()`, so an unfinished unit can always be brought back.
+  `_builderDirty()`, so an unfinished unit can always be brought back. Read the
+  form with `gatherBuilderUnit(_builderClass)` there: the select may already show
+  the next class, and the class limits the size.
 - After any state mutation: call `saveState()`, then re-render the affected
   view.
 

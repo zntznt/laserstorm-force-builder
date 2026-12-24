@@ -57,7 +57,9 @@ changed.
   longer exists (issue #9). A release would fail until that is fixed.
 - README and CLAUDE.md still mention `army-builder.html` in places (issue #10).
 - The tests don't run in CI yet (issue #11).
-- Not tested: Safari, Firefox, real phones, real screen readers, a printer.
+- Not tested: Safari, Firefox, real phones, real screen readers, a printer. With
+  a screen reader, check whether "Confirm: ..." and import results are read twice:
+  the app announces them, and some readers also read the changed or focused text.
 - `tools/golden_master.js` passes the wrong argument to `slotPointValue`, so its
   `slotValues` are always 0 and would miss a change there.
 
