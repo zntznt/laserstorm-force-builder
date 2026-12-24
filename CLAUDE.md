@@ -280,10 +280,13 @@ through everything.
   - **One merge.** `_mergeBundle()` does the matching, fresh ids and remapping for
     every importer except the full restore. Add new references there, once.
   - **Identity.** A shared name never makes two items the same: content has to
-    match too (`_sameContent`). Otherwise both stay, the imported one is renamed
+    match too (`_contentKey`). Otherwise both stay, the imported one is renamed
     "(imported)", references in the file follow it, and `_showImportNotes()`
     tells the user. Units refer to traits **by name**, so renaming a trait means
     renaming it inside the imported units.
+    The file is migrated *before* it is compared, and `_contentKey` leaves out
+    whatever has no effect, so an old or re-saved file still matches. A new
+    legacy migration or an unused field has to respect that.
   - **One collector.** `collectSelectionBundle(picked)` adds everything the picked
     items refer to, for every export except the full backup.
 - **Per-army export/import** — Export/Import buttons on the Armies page.

@@ -838,9 +838,9 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 <!-- ===== IMPORT ARMY MODAL ===== -->
 <div id="modal-import-notes" class="modal-bg">
   <div class="modal" role="dialog" aria-modal="true" tabindex="-1" style="max-width:560px">
-    <div class="modal-header">Imported, with some names in common <button class="modal-close" aria-label="Close" onclick="closeModal('modal-import-notes')"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="modal-header">About this import <button class="modal-close" aria-label="Close" onclick="closeModal('modal-import-notes')"><i class="fa-solid fa-xmark"></i></button></div>
     <ul id="import-notes-list" style="margin:0 0 12px 18px;font-size:13px;line-height:1.5;overflow-wrap:anywhere"></ul>
-    <p style="font-size:12px;color:var(--text-muted);margin-bottom:14px">Nothing you already had was changed. To take the import back, close this and use Undo.</p>
+    <p style="font-size:12px;color:var(--text-muted);margin-bottom:14px">Nothing you already had was changed. <span id="import-notes-undo">To take the import back, close this and use Undo.</span></p>
     <button class="btn btn-primary" onclick="closeModal('modal-import-notes')">OK</button>
   </div>
 </div>
@@ -2111,18 +2111,18 @@ function discardRescue() {
 
 // Bring loaded or imported data up to the current shape. Every step only
 // touches data that still has the legacy shape, so it is safe to run on
-// every load and after every full import.
-function _migrateState() {
+// every load, and on an imported file before comparing it with your data.
+function _migrateState(data=state) {
   // Migration: convert legacy faction string → reqs array
-  (state.customTraits||[]).forEach(t => { if(!t.reqs) t.reqs = t.faction ? [{type:"faction",vals:[t.faction]}] : []; });
+  (data.customTraits||[]).forEach(t => { if(!t.reqs) t.reqs = t.faction ? [{type:"faction",vals:[t.faction]}] : []; });
   // Migrate old terror/transport traits on custom units
-  (state.customUnits||[]).forEach(migrateCustomUnit);
+  (data.customUnits||[]).forEach(migrateCustomUnit);
   // Migration: ensure every slot has a stable, globally unique id (older data
   // may lack one, and older imports copied slot ids verbatim - duplicate ids
   // across TFs corrupt battle-group assignment tracking).
   const seenSlotIds = new Set();
   const slotRemap = {};   // "<tfId>|<oldSlotId>" → new id
-  (state.taskForces||[]).forEach(tf => (tf.units||[]).forEach(s => {
+  (data.taskForces||[]).forEach(tf => (tf.units||[]).forEach(s => {
     if(!s.id || seenSlotIds.has(s.id)) {
       const nid = "slot_"+uid();
       if(s.id) slotRemap[tf.id+"|"+s.id] = nid;
@@ -2131,31 +2131,31 @@ function _migrateState() {
     seenSlotIds.add(s.id);
   }));
   if(Object.keys(slotRemap).length) {
-    (state.armies||[]).forEach(a => (a.battleGroups||[]).forEach(bg => (bg.entries||[]).forEach(e => {
+    (data.armies||[]).forEach(a => (a.battleGroups||[]).forEach(bg => (bg.entries||[]).forEach(e => {
       if(e.tfId && e.slotId && slotRemap[e.tfId+"|"+e.slotId]) e.slotId = slotRemap[e.tfId+"|"+e.slotId];
     })));
   }
   // Migration: legacy "commander" slot role → "command" so section limits apply
-  (state.taskForces||[]).forEach(tf => (tf.units||[]).forEach(s => { if(s.role==="commander") s.role="command"; }));
+  (data.taskForces||[]).forEach(tf => (tf.units||[]).forEach(s => { if(s.role==="commander") s.role="command"; }));
   // Migration: backfill activation symbols on BGs that predate this feature
-  (state.armies||[]).forEach(a => a.battleGroups && a.battleGroups.forEach(bg => {
+  (data.armies||[]).forEach(a => a.battleGroups && a.battleGroups.forEach(bg => {
     if(!bg.symbol) _autoAssignBGSymbol(a, bg);
   }));
   // Migration: BG entries pre-dated split support - give each the full
   // quantity of its slot (older data placed a whole stack in one group).
-  (state.armies||[]).forEach(a => (a.battleGroups||[]).forEach(bg => (bg.entries||[]).forEach(e => {
+  (data.armies||[]).forEach(a => (a.battleGroups||[]).forEach(bg => (bg.entries||[]).forEach(e => {
     if(e.qty == null) {
-      const tf = state.taskForces.find(t=>t.id===e.tfId);
+      const tf = data.taskForces.find(t=>t.id===e.tfId);
       const s = tf && (tf.units||[]).find(x=>x.id===e.slotId);
       e.qty = s ? s.quantity : 1;
     }
   })));
   // Clean up the literal string "null" written by an old icon-deselect bug
-  (state.armies||[]).forEach(a => {
+  (data.armies||[]).forEach(a => {
     if(a.symbol==="null") a.symbol = null;
     (a.battleGroups||[]).forEach(bg => { if(bg.symbol==="null") bg.symbol = null; });
   });
-  (state.expeditionaryForces||[]).forEach(f => { if(f.symbol==="null") f.symbol = null; });
+  (data.expeditionaryForces||[]).forEach(f => { if(f.symbol==="null") f.symbol = null; });
   // Migration: emoji → FA name
   const _ICON_MIG = {
     "⬢":"shield","▲":"flag","◆":"gem","●":"circle","■":"square",
@@ -2164,7 +2164,7 @@ function _migrateState() {
     "♣":"clover","♠":"flag","♥":"heart","⚜":"crown","☢":"radiation",
     "⚛":"atom","⊕":"circle-plus","⬟":"shield","⬡":"shield"
   };
-  (state.customFactions||[]).forEach(f => {
+  (data.customFactions||[]).forEach(f => {
     if(f.icon && _ICON_MIG[f.icon]) f.icon = _ICON_MIG[f.icon];
     // Icons/colors are interpolated into class/style attributes unescaped -
     // reject anything a crafted import could have smuggled in.
@@ -3058,7 +3058,7 @@ function collectSelectionBundle(picked=_exportSel){
         tfMap=mapOf("taskForces"), armyMap=mapOf("armies"),
         assetMap=mapOf("customTacticalAssets"), tfTypeMap=mapOf("customTFTypes"),
         forceMap=mapOf("expeditionaryForces");
-  const traitByName = new Map((state.customTraits||[]).map(t=>[String(t.name).toLowerCase(),t]));
+  const traitsNamed = nm => (state.customTraits||[]).filter(t=>_lower(t.name)===nm);
   const traitMap = mapOf("customTraits");
 
   const addUnitDeps = u => {
@@ -3066,7 +3066,7 @@ function collectSelectionBundle(picked=_exportSel){
     const names = new Set();
     (u.standTraits||[]).forEach(t=>{ if(t&&t[0]!=null) names.add(String(t[0]).toLowerCase()); });
     (u.weapons||[]).forEach(w=>(w.traits||[]).forEach(t=>{ if(t&&t[0]!=null) names.add(String(t[0]).toLowerCase()); }));
-    names.forEach(nm=>{ const tr=traitByName.get(nm); if(tr) out.customTraits.add(tr.id); });
+    names.forEach(nm=>traitsNamed(nm).forEach(tr=>out.customTraits.add(tr.id)));
   };
   const addTFDeps = tf => {
     if(tf.tfType && tfTypeMap.has(tf.tfType)) out.customTFTypes.add(tf.tfType);
@@ -3459,13 +3459,22 @@ function _importError(e, what){
 const _IMPORTED_SUFFIX = / \(imported(?: \d+)?\)$/i;
 const _lower = v => String(v||"").toLowerCase();
 const _rootName = v => _lower(String(v||"").replace(_IMPORTED_SUFFIX,""));
-function _sameContent(a, b){
-  // Ignores id, name and key order, and treats missing and empty as equal
-  const canon = (v,top) => Array.isArray(v) ? v.map(x=>canon(x))
-    : _isObj(v) ? Object.fromEntries(Object.keys(v).sort().filter(k=>!(top && (k==="id"||k==="name")))
-        .map(k=>[k,canon(v[k])]).filter(([,x])=>x!=null && x!=="" && x!==false && !(typeof x==="object" && !Object.keys(x).length)))
+// Content without id, name, key order, empty fields, or anything that has no
+// effect: a unit's old "role", and what a unit copies from a trait's definition
+// (only the copied cost and count are used; the trait itself is compared as such).
+function _contentKey(item){
+  const canon = v => Array.isArray(v) ? v.map(canon)
+    : _isObj(v) ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,canon(v[k])])
+        .filter(([,x])=>x!=null && x!=="" && x!==false && !(typeof x==="object" && !Object.keys(x).length)))
     : v;
-  return JSON.stringify(canon(a,true)) === JSON.stringify(canon(b,true));
+  const traits = list => (list||[]).map(t=>[_lower(t[0]), t[1], traitCount(t)]);
+  const { id, name, ...rest } = item;
+  if(rest.weapons) {
+    delete rest.role;
+    rest.standTraits = traits(rest.standTraits);
+    rest.weapons = rest.weapons.map(w=>Object.assign({},w,{traits:traits(w.traits)}));
+  }
+  return JSON.stringify(canon(rest));
 }
 let _importNotes = [];   // what the last merge had to decide, as HTML lines
 
@@ -3473,7 +3482,11 @@ let _importNotes = [];   // what the last merge had to decide, as HTML lines
 // Library items (factions, traits, units, TF types, assets) are matched as above;
 // containers (task forces, armies, forces) always get fresh ids. Every importer
 // except the full restore goes through here.
-function _mergeBundle(d){
+function _mergeBundle(bundle){
+  // Yours has been through the migrations, so the file has to as well, or an old
+  // file would never match what it brought in the first time.
+  const d = Object.fromEntries(_DATA_KEYS.map(k=>[k, bundle[k]||[]]));
+  _migrateState(d);
   const added = {};
   let skipped = 0;
   const notes = [], quote = n => `<strong>${esc(n)}</strong>`;
@@ -3485,22 +3498,29 @@ function _mergeBundle(d){
     const list = state[cat], mine = list.slice(), taken = new Set(list.map(x=>x.id));
     const used = new Set([...list, ...(d[cat]||[])].map(x=>_lower(x.name)).concat(builtIn.map(_lower)));
     const map = new Map();
+    // Yours by name, ignoring the suffix, so each import only looks at namesakes
+    const place = x => _rootName(x.name)+"||"+scope(x), namesakes = new Map();
+    mine.forEach(x=>{ const k = place(x); if(!namesakes.has(k)) namesakes.set(k,[]); namesakes.get(k).push(x); });
     added[cat] = 0;
     (d[cat]||[]).forEach(src=>{
       const item = Object.assign({}, src, relink && relink(src));
-      const twins = mine.filter(x=>_rootName(x.name)===_rootName(item.name) && scope(x)===scope(item) && _sameContent(x,item));
-      let keep = twins.find(x=>x.name===item.name) || twins[0];
+      const rivals = namesakes.get(place(item)) || [], content = rivals.length && _contentKey(item);
+      const twins = rivals.filter(x=>_contentKey(x)===content);
+      let keep = twins.find(x=>x.id===src.id) || twins.find(x=>x.name===item.name) || twins[0];
       if(!keep && cat==="customFactions") {
-        keep = mine.find(x=>x.id===item.id && _lower(x.name)===_lower(item.name));
+        keep = rivals.find(x=>x.id===item.id);
         if(keep) notes.push(`Faction ${quote(item.name)} looks or is described differently in the file. It is the same faction, so the app kept yours.`);
       }
       if(keep){ map.set(src.id, keep.id); skipped++; onNamed(src, keep.name); return; }
-      if(builtIn.some(n=>_lower(n)===_lower(item.name)) || mine.some(x=>_lower(x.name)===_lower(item.name) && scope(x)===scope(item))) {
+      // Traits are referred to by name, so theirs must be unique within the file too
+      const inTheWay = cat==="customTraits" ? list : rivals;
+      if(builtIn.some(n=>_lower(n)===_lower(item.name)) || inTheWay.some(x=>_lower(x.name)===_lower(item.name))) {
         const base = String(item.name).replace(_IMPORTED_SUFFIX,"");
         let n = 1;
         do { item.name = `${base} (imported${n>1?" "+n:""})`; n++; } while(used.has(_lower(item.name)));
         used.add(_lower(item.name));
-        notes.push(`${label} ${quote(src.name)} is different from yours, so it was added as ${quote(item.name)}.`);
+        const units = cat==="customFactions" ? d.customUnits.filter(u=>u.faction===src.id).length : 0;
+        notes.push(`${label} ${quote(src.name)} shares its name with a different one, so it was added as ${quote(item.name)}${units ? `, with its ${units} unit${units>1?"s":""}` : ""}.`);
       }
       if(!safeImportId(item.id) || taken.has(item.id)) item.id = prefix+uid();
       list.push(item); taken.add(item.id); map.set(src.id,item.id); added[cat]++; onNamed(src, item.name);
@@ -3534,7 +3554,8 @@ function _mergeBundle(d){
   });
   const undescribed = new Set();
   const relinkTraits = (list,kind) => list.map(t=>{
-    const c = t.slice(), name = traitNames[kind].get(_lower(t[0]));
+    const c = t.slice(), key = _lower(t[0]);
+    const name = traitNames[kind].get(key) || traitNames[kind==="stand"?"weapon":"stand"].get(key);
     if(name) c[0] = name;
     else {
       const own = !findTraitEntry(kind==="stand"?STAND_TRAITS:WEAPON_TRAITS, t[0]) && myTraits.find(x=>traitNameEq(x.name,t[0]));
@@ -3543,15 +3564,11 @@ function _mergeBundle(d){
     if(typeof c[3]==="string") c[3] = fac(c[3]);   // a saved trait carries its faction's id
     return c;
   });
-  const unit = mergeLibrary("customUnits","Unit","custom_", u=>{
-    const linked = {
-      faction: fac(u.faction),
-      standTraits: relinkTraits(u.standTraits,"stand"),
-      weapons: u.weapons.map(w=>Object.assign({},w,{ traits:relinkTraits(w.traits,"weapon") }))
-    };
-    migrateCustomUnit(linked);
-    return linked;
-  }, { scope: u=>_lower(u.faction) });
+  const unit = mergeLibrary("customUnits","Unit","custom_", u=>({
+    faction: fac(u.faction),
+    standTraits: relinkTraits(u.standTraits,"stand"),
+    weapons: u.weapons.map(w=>Object.assign({},w,{ traits:relinkTraits(w.traits,"weapon") }))
+  }), { scope: u=>_lower(u.faction) });
   undescribed.forEach(n=>notes.push(`Some imported units use the trait ${quote(n)}, which the file doesn't describe. Your trait of that name applies, and it is different.`));
 
   const tfType = mergeLibrary("customTFTypes","Task force type","ctft_");
@@ -3581,7 +3598,7 @@ function _mergeBundle(d){
     armyGroups: (f.armyGroups||[]).map(g=>Object.assign({},g,{ id:"ag_"+uid(), armyIds:g.armyIds.map(army) }))
   }));
 
-  _migrateState();   // bring any legacy-shaped imported data up to current shape
+  _migrateState();   // slot ids must also be unique across what you already had
   saveState();
   _importNotes = notes;
   return { added, skipped };
@@ -3592,6 +3609,7 @@ function _showImportNotes(){
   if(!_importNotes.length) return;
   document.getElementById("import-notes-list").innerHTML = _importNotes.map(n=>`<li>${n}</li>`).join("");
   _importNotes = [];
+  document.getElementById("import-notes-undo").style.display = "";
   openModal("modal-import-notes");
 }
 
@@ -10287,6 +10305,7 @@ window.addEventListener("storage", function(e) {
   if(!_diskIsNewer()) return;                          // a late event; this tab already has it
   if(localStorage.getItem("ls_army_builder") === _uncopiedRaw) return;   // the damaged save, already dealt with
   loadState();
+  document.getElementById("import-notes-undo").style.display = "none";   // no longer true
   _undoStack.length = 0;
   _updateUndoBtn();
   _rerenderCurrentPage();

@@ -206,3 +206,118 @@ test('an import that fails leaves no notes behind and changes nothing', () => {
   assert.deepEqual(to.disk(), before);
   assert.ok(!notesShown(to));
 });
+
+// ------------------------------------------------ first review: migration, noise
+const mech = () => structuredClone(require('../factions/mechanicum.json'));
+const sizes = app => { const s = app.disk(); return [s.customFactions.length, s.customUnits.length, s.customTraits.length]; };
+const withUndoClosed = app => { if (notesShown(app)) app.run("closeModal('modal-import-notes')"); };
+
+test('an old-format file does not grow the collection each time it is imported', () => {
+  const oldShapes = {
+    'traits without requirements': d => d.customTraits.forEach(t => { delete t.reqs; }),
+    'emoji faction icon': d => { d.customFactions[0].icon = '⚙'; },
+    'invalid colour': d => { d.customFactions[0].color = 'red'; },
+  };
+  for (const [what, age] of Object.entries(oldShapes)) {
+    const m = mech(); age(m.data);
+    // the faction's id is taken by something else, so only content can identify it
+    const app = withData({ customFactions: [{ id: m.data.customFactions[0].id, name: 'Unrelated', icon: 'flag', color: '#111111' }] });
+    app.importFile(m.kind, structuredClone(m.data));
+    const once = sizes(app);
+    for (let i = 0; i < 2; i++) app.importFile(m.kind, structuredClone(m.data));
+    assert.deepEqual(sizes(app), once, what);
+    assert.ok(!notesShown(app), what);
+  }
+});
+test('recolouring a faction the app renamed does not make the next import duplicate it', () => {
+  const app = withData({ customFactions: [{ id: 'fac_mine', name: 'MECHANICUM', icon: 'flag', color: '#111111' }] }), m = mech();
+  m.data.customFactions[0].name = 'Mechanicum';
+  app.importFile(m.kind, structuredClone(m.data));
+  const once = sizes(app);
+  app.run(`state.customFactions[1].color = '#abcdef'; saveState()`);
+  withUndoClosed(app);
+  app.importFile(m.kind, structuredClone(m.data));
+  assert.deepEqual(sizes(app), once);
+  assert.match(notes(app), /kept yours/);
+});
+test('saving a unit or trait without changing it does not make it a different one', () => {
+  const m = mech(), app = boot();
+  app.importFile(m.kind, structuredClone(m.data));
+  const once = sizes(app), id = app.disk().customUnits[0].id;
+  app.run(`state.customUnits.forEach(u => { delete u.role; u.standTraits.forEach(t => { t[2] = 'copied in on save'; }); }); saveState()`);
+  app.importFile(m.kind, structuredClone(m.data));
+  assert.deepEqual(sizes(app), once);
+});
+test('capitals in a trait\'s name inside a unit do not make it a different unit', () => {
+  const to = withData(sender()), d = file('faction');
+  d.customUnits[0].standTraits[0][0] = "ZOG'S LUCK";
+  to.importFile('faction', d);
+  assert.equal(to.disk().customUnits.length, 2);
+});
+test('a trait\'s cost or number of copies does make a different unit', () => {
+  for (const [index, value] of [[1, 5], [3, 3]]) {
+    const to = withData(sender()), d = file('faction');
+    d.customUnits[0].standTraits[0][index] = value;
+    to.importFile('faction', d);
+    assert.equal(to.disk().customUnits.length, 3);
+  }
+});
+const rages = () => {
+  const d = sender();
+  const rage = (id, type, cost) => ({ id, name: 'Rage', cost, description: type, type, reqs: [], stackable: false });
+  d.customTraits = [rage('r1', 'stand', 1), rage('r2', 'weapon', 7)];
+  d.customUnits[0].standTraits = [['Rage', 1]];
+  d.customUnits[0].weapons[0].traits = [['Rage', 7]];
+  return d;
+};
+test('a stand trait and a weapon trait of one name both arrive, under two names, and stay linked', () => {
+  const app = boot();
+  for (let i = 0; i < 2; i++) app.importFile('selection', file('selection', rages()));
+  const s = app.disk(), u = s.customUnits[0], by = n => s.customTraits.find(t => t.name === n);
+  assert.equal(s.customTraits.length, 2);
+  assert.notEqual(s.customTraits[0].name, s.customTraits[1].name);
+  assert.equal(by(u.standTraits[0][0]).description, 'stand');
+  assert.equal(by(u.weapons[0].traits[0][0]).description, 'weapon');
+});
+test('exporting a unit whose traits already share a name includes both', () => {
+  assert.equal(exported(withData(rages()), "exportArmy('army_1')").data.customTraits.length, 2);
+});
+test('two identical factions in one file do not add anything the second time', () => {
+  const from = sender();
+  from.customFactions.push({ ...from.customFactions[0], id: 'fac_2' });
+  from.customUnits.push({ ...from.customUnits[1], id: 'custom_4', faction: 'fac_2' });
+  const app = boot();
+  app.importFile('selection', file('selection', from));
+  const once = sizes(app);
+  app.importFile('selection', file('selection', from));
+  assert.deepEqual(sizes(app), once);
+});
+test('a trait used where its type no longer fits still follows its own definition', () => {
+  const to = withData(rival()), d = file('faction');
+  d.customTraits[0].type = 'stand';
+  to.importFile('faction', d);
+  const u = to.disk().customUnits[1];
+  assert.equal(u.weapons[0].traits[1][0], u.standTraits[0][0]);
+  assert.doesNotMatch(notes(to), /describe\b/);
+});
+test('the report says how many units came with a faction that was kept apart', () => {
+  const to = withData(rival());
+  to.importFile('faction', file('faction'));
+  assert.match(notes(to), /with its 2 units/);
+});
+test('the report stops promising Undo once another tab has saved', () => {
+  const store = { [KEY]: JSON.stringify({ schemaVersion: 1, ...rival() }) }, a = boot(store), b = boot(store);
+  a.importFile('faction', file('faction'));
+  assert.notEqual(a.el('import-notes-undo').style.display, 'none');
+  b.listeners.storage({ key: KEY, newValue: store[KEY] });
+  b.run('saveState()'); b.run("state.customFactions[0].color = '#010101'; saveState()");
+  a.listeners.storage({ key: KEY, newValue: store[KEY] });
+  assert.equal(a.el('import-notes-undo').style.display, 'none');
+});
+test('a large collection imports in reasonable time', () => {
+  const many = speed => Array.from({ length: 1500 }, (_, i) => ({ ...sample().customUnits[1], id: `custom_${speed}_${i}`, name: `Unit ${i}`, faction: '', speed }));
+  const app = withData({ customUnits: many(12) }), started = Date.now();
+  app.importFile('selection', { customUnits: many(13) });
+  assert.equal(app.disk().customUnits.length, 3000);
+  assert.ok(Date.now() - started < 1500, `${Date.now() - started} ms`);
+});
