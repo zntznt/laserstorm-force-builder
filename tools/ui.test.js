@@ -137,6 +137,20 @@ for (const cost of [1e-7, -2.5e-7, 1e21, 0.1 + 0.2]) {
     assert.deepEqual((await read()).costs, was.costs);
   });
 }
+test('a unit that came with another cost for a trait keeps it until that cost is changed', async () => {
+  const d = data();
+  d.customTraits = [{ id: 't1', name: 'Zeal', cost: 1, description: 'old', type: 'stand', reqs: [] }];
+  d.customUnits[0].standTraits = [['Zeal', 3, 'old']];
+  await open(1200, 900, d);
+  const read = () => page.evaluate(() => [state.customUnits[0].standTraits[0].slice(0, 3), calcPoints(state.customUnits[0]).unitPts, currentBuilderTraits[0].slice(0, 3)]);
+  await page.evaluate(() => { editUnit('custom_1'); openCustomTraitModal(); editCustomTrait('t1'); });
+  await page.fill('#ct-name', 'Fervour'); await page.fill('#ct-description', 'new');
+  await page.click('#ct-save-btn');
+  assert.deepEqual(await read(), [['Fervour', 3, 'new'], 40, ['Fervour', 3, 'new']]);
+  await page.evaluate(() => editCustomTrait('t1'));
+  await enterCost('2');
+  assert.deepEqual(await read(), [['Fervour', 2, 'new'], 30, ['Fervour', 2, 'new']]);
+});
 test('a trait from a file without a cost can still be edited', async () => {
   await editZeal(undefined);
   assert.equal(await page.inputValue(COST), '0');

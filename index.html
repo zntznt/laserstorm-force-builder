@@ -5233,9 +5233,10 @@ function saveCustomTrait() {
       const oldName = state.customTraits[idx].name;
       state.customTraits[idx] = {id:editingCustomTraitId, name, cost, description, faction, type, reqs, stackable, stackCap, unitTrait};
       // Propagate the rename AND the new cost/description into the trait
-      // tuples embedded in saved units, then refresh each affected unit's
+      // tuples embedded in saved units (a unit from a file may have its own
+      // cost: that goes only if this one was changed), then refresh each affected unit's
       // allowedRoles snapshot (requirements may have changed too).
-      const touch = t => { if(traitNameEq(t[0],oldName) || traitNameEq(t[0],name)) { t[0]=name; t[1]=cost; t[2]=description; return true; } return false; };
+      const touch = t => { if(traitNameEq(t[0],oldName) || traitNameEq(t[0],name)) { t[0]=name; if(cost!==(saved||0)) t[1]=cost; t[2]=description; return true; } return false; };
       state.customUnits.forEach(u => {
         let hit = false;
         (u.standTraits||[]).forEach(t => { if(touch(t)) hit = true; });
