@@ -128,7 +128,7 @@ test('a trait cost with a comma is refused, not saved as 0', async () => {
   await page.keyboard.type('0,5');
   await page.evaluate(() => saveCustomTrait());
   assert.equal(await cost(), 2);
-  assert.equal(await page.textContent('#ct-cost-err.visible'), 'Use a dot, like 0.5.');
+  assert.equal(await page.textContent('#ct-cost-err.visible'), 'Enter a number with a dot, like 0.5.');
   await page.evaluate(() => editCustomTrait('ct_1'));   // starting again clears the message
   assert.equal(await page.locator('#ct-cost-err.visible').count(), 0);
   await page.focus('#ct-cost');
@@ -136,5 +136,11 @@ test('a trait cost with a comma is refused, not saved as 0', async () => {
   await page.keyboard.type('0.5');
   await page.evaluate(() => saveCustomTrait());
   assert.equal(await cost(), 0.5);
+  await page.evaluate(() => editCustomTrait('ct_1'));
+  await page.focus('#ct-cost');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('1.');   // stopped after the dot
+  await page.evaluate(() => saveCustomTrait());
+  assert.equal(await cost(), 1);
   await page.close();
 });

@@ -92,11 +92,11 @@ const savedCosts = () => page.evaluate(() => {
   const s = JSON.parse(localStorage.getItem('ls_army_builder'));
   return [s.customTraits[0].cost, s.customUnits[0].standTraits[0][1]];
 });
-for (const typed of ['0,5', '1,5', '-0,5', '1,000', '1.5.0', '1e1', '1-2', '-', 'two']) {
+for (const typed of ['0,5', '1,5', '-0,5', '1,000', '1.5.0', '1e1', '1-2', '-', '.', 'two']) {
   test(`a trait cost of "${typed}" is refused, and nothing changes`, async () => {
     await editZeal(2);
     await enterCost(typed);
-    assert.equal(await page.textContent(COST + '-err.visible'), 'Use a dot, like 0.5.');
+    assert.equal(await page.textContent(COST + '-err.visible'), 'Enter a number with a dot, like 0.5.');
     assert.equal(await page.inputValue(COST), typed);
     assert.equal(await focused(), 'ct-cost');
     assert.deepEqual(await savedCosts(), [2, 2]);
@@ -105,7 +105,7 @@ for (const typed of ['0,5', '1,5', '-0,5', '1,000', '1.5.0', '1e1', '1-2', '-', 
     assert.deepEqual(await savedCosts(), [0.5, 0.5]);
   });
 }
-for (const [typed, cost] of [['0.5', 0.5], ['.5', 0.5], ['-0.5', -0.5], ['+1', 1], [' 3 ', 3], ['0', 0], ['', 0]]) {
+for (const [typed, cost] of [['0.5', 0.5], ['.5', 0.5], ['-0.5', -0.5], ['+1', 1], [' 3 ', 3], ['1.', 1], ['-2.', -2], ['0', 0], ['', 0]]) {
   test(`a trait cost of "${typed}" is saved as ${cost}`, async () => {
     await editZeal(2);
     await enterCost(typed);

@@ -103,7 +103,7 @@ target of an army that had 2000. `main` and branch 6 behave the same.
   default, as before.
 - **A custom trait's cost** may be negative or a half. On branch 7, `0,5` is still 5 in
   English Chrome and 0.5 in German Chrome. Branch 8 refuses it in every browser:
-  "Use a dot, like 0.5." The saved cost stays, and so do the points of saved units.
+  "Enter a number with a dot, like 0.5." The saved cost stays, and so do the points of saved units.
   German Chrome loses a spelling that worked, and the field loses its up and down
   arrows. Costs already saved as 5 by mistake can't be told apart from real ones.
 
