@@ -50,6 +50,14 @@ They don't depend on each other. To publish without the first, run
 the Firefox step below, and take the number fix out of the caveats. To publish
 without both, use `fix/release-readiness` in steps 3 and 5.
 
+**Branch 8, `fix/trait-cost-decimal`,** is one commit on top of branch 7: a custom
+trait's cost takes a dot, never a comma. Read it with
+`git diff fix/browser-compat..fix/trait-cost-decimal`. To include it, use it instead
+of `fix/browser-compat` in steps 3 and 5, with its worktree `trait-cost`. It needs
+branch 7's number fix, so don't revert `759966c` under it. The optional
+`prototype/strict-whole-numbers` changes the same lines: using both means resolving
+small conflicts in `index.html` and `tools/firefox_fields.js`.
+
 ## 3. Run the tests on the top of the stack
 
 ```bash

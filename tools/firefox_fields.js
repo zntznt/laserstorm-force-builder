@@ -114,7 +114,7 @@ test('pasting "1,500 pts" keeps the number', async () => {
   assert.equal(await saved(page), 1500);
   await page.close();
 });
-test('a trait cost the browser cannot read is refused, not saved as 0', async () => {
+test('a trait cost with a comma is refused, not saved as 0', async () => {
   const page = await browser.newPage();
   await page.goto(APP);
   await page.evaluate(() => {
@@ -128,7 +128,7 @@ test('a trait cost the browser cannot read is refused, not saved as 0', async ()
   await page.keyboard.type('0,5');
   await page.evaluate(() => saveCustomTrait());
   assert.equal(await cost(), 2);
-  assert.equal(await page.textContent('#ct-cost-err.visible'), 'Enter a number, like 0.5.');
+  assert.equal(await page.textContent('#ct-cost-err.visible'), 'Use a dot, like 0.5.');
   await page.evaluate(() => editCustomTrait('ct_1'));   // starting again clears the message
   assert.equal(await page.locator('#ct-cost-err.visible').count(), 0);
   await page.focus('#ct-cost');

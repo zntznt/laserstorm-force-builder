@@ -19,6 +19,7 @@ The branches are stacked: each contains the ones above it.
 | 5 | `fix/accessibility-followup` | Corrections to 4 from a last independent review |
 | 6 | `fix/release-readiness` | Release workflow, tests in CI, corrected docs. No change to the app |
 | 7 | `fix/browser-compat` | Numbers typed in Firefox are no longer lost; "Skip to content" works in Chrome (broken by 4) |
+| 8 | `fix/trait-cost-decimal` | A custom trait's cost with a comma is refused instead of saved as another number |
 
 **Never merge 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the
@@ -100,9 +101,11 @@ target of an army that had 2000. `main` and branch 6 behave the same.
   Force or Edit Force still removes the limit without a message, as before.
 - **Unit size and stats** drop the same characters. What still can't be read gives the
   default, as before.
-- **A custom trait's cost** may be negative or a half, and keeps comma and minus.
-  `0,5` is 5 in English Chrome and 0.5 in German Chrome, before and after. Firefox
-  saved 0 and now asks for "a number, like 0.5". `1e3` was 1000 and is now 13.
+- **A custom trait's cost** may be negative or a half. On branch 7, `0,5` is still 5 in
+  English Chrome and 0.5 in German Chrome. Branch 8 refuses it in every browser:
+  "Use a dot, like 0.5." The saved cost stays, and so do the points of saved units.
+  German Chrome loses a spelling that worked, and the field loses its up and down
+  arrows. Costs already saved as 5 by mistake can't be told apart from real ones.
 
 What the filter leaves is visible while you type. The exception is `1.500`: the
 field still shows it while 1 is used.

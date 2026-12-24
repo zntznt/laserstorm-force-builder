@@ -1488,7 +1488,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
         </div>
         <div class="form-group" style="flex:0 0 80px">
           <label>Cost (pts)</label>
-          <input type="number" id="ct-cost" value="1" min="-5" max="20" step="0.5" style="width:100%" oninput="clearFieldErr('ct-cost')">
+          <input type="text" id="ct-cost" value="1" style="width:100%" oninput="clearFieldErr('ct-cost')">
           <span class="field-error" id="ct-cost-err"></span>
         </div>
       </div>
@@ -5135,7 +5135,7 @@ function editCustomTrait(id) {
   if(!t) return;
   editingCustomTraitId = id;
   document.getElementById("ct-name").value = t.name;
-  document.getElementById("ct-cost").value = t.cost;
+  document.getElementById("ct-cost").value = t.cost||0;
   clearFieldErr("ct-cost");
   // Traits for both can come from a shared file; the form offers it only for those
   const typeEl = document.getElementById("ct-type");
@@ -5212,8 +5212,10 @@ function saveCustomTrait() {
     findTraitEntry(STAND_TRAITS, name) || findTraitEntry(WEAPON_TRAITS, name) ||
     (state.customTraits||[]).some(t => t.id!==editingCustomTraitId && traitNameEq(t.name, name));
   if(clash) { showFieldErr("ct-name","A trait with this name already exists."); return; }
-  if(document.getElementById("ct-cost").validity.badInput) { showFieldErr("ct-cost","Enter a number, like 0.5."); return; }
-  const cost = parseFloat(document.getElementById("ct-cost").value)||0;
+  // A text field: a number field turns 0,5 into 5 or 0.5, depending on the browser's language
+  const costText = document.getElementById("ct-cost").value.trim();
+  if(costText && !/^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(costText)) { showFieldErr("ct-cost","Use a dot, like 0.5."); return; }
+  const cost = parseFloat(costText)||0;
   const type = document.getElementById("ct-type").value;
   const description = document.getElementById("ct-description").value.trim();
   const reqs = getCustomTraitReqs();
@@ -10657,7 +10659,7 @@ document.addEventListener("mousedown", function(e) {
 document.addEventListener("beforeinput", e => {
   const el = e.target;
   if (el.type !== "number" || !e.data) return;
-  const data = e.data.replace(el.min < 0 ? /[^\d.,-]/g : /[^\d.]/g, "");   // only a trait's cost can be negative
+  const data = e.data.replace(/[^\d.]/g, "");
   if (data === e.data) return;
   e.preventDefault();
   if (data) document.execCommand("insertText", false, data);   // the rest of a paste

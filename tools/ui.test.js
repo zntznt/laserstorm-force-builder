@@ -71,6 +71,54 @@ test('renaming a chosen custom trait from inside the picker keeps it chosen', as
   assert.deepEqual(await page.evaluate(() => currentBuilderTraits.map(t => [t[0], t[1]]).sort()), [['Phalanx', 5], ['Stubborn', 1]]);
 });
 
+// A number field drops the comma in English Chrome, so 0,5 was saved as 5 and
+// every saved unit with the trait changed its points.
+const COST = '#ct-cost';
+async function editZeal(cost) {
+  const d = data();
+  d.customTraits = [{ id: 't1', name: 'Zeal', cost, description: 'x', type: 'stand', reqs: [] }];
+  d.customUnits[0].standTraits = [['Zeal', cost, 'x']];
+  await open(1200, 900, d);
+  await page.evaluate(() => { openCustomTraitModal(); editCustomTrait('t1'); });
+}
+const enterCost = async typed => {
+  await page.focus(COST);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Delete');
+  await page.keyboard.type(typed);
+  await page.click('#ct-save-btn');
+};
+const savedCosts = () => page.evaluate(() => {
+  const s = JSON.parse(localStorage.getItem('ls_army_builder'));
+  return [s.customTraits[0].cost, s.customUnits[0].standTraits[0][1]];
+});
+for (const typed of ['0,5', '1,5', '-0,5', '1,000', '1.5.0', '1e1', '1-2', '-', 'two']) {
+  test(`a trait cost of "${typed}" is refused, and nothing changes`, async () => {
+    await editZeal(2);
+    await enterCost(typed);
+    assert.equal(await page.textContent(COST + '-err.visible'), 'Use a dot, like 0.5.');
+    assert.equal(await page.inputValue(COST), typed);
+    assert.equal(await focused(), 'ct-cost');
+    assert.deepEqual(await savedCosts(), [2, 2]);
+    await enterCost('0.5');   // corrected in place
+    assert.equal(await page.locator(COST + '-err.visible').count(), 0);
+    assert.deepEqual(await savedCosts(), [0.5, 0.5]);
+  });
+}
+for (const [typed, cost] of [['0.5', 0.5], ['.5', 0.5], ['-0.5', -0.5], ['+1', 1], [' 3 ', 3], ['0', 0], ['', 0]]) {
+  test(`a trait cost of "${typed}" is saved as ${cost}`, async () => {
+    await editZeal(2);
+    await enterCost(typed);
+    assert.deepEqual(await savedCosts(), [cost, cost]);
+  });
+}
+test('a trait from a file without a cost can still be edited', async () => {
+  await editZeal(undefined);
+  assert.equal(await page.inputValue(COST), '0');
+  await page.click('#ct-save-btn');
+  assert.equal((await savedCosts())[0], 0);
+});
+
 // -------------------------------------------------------------- phone cards
 for (const width of [320, 361, 375, 390, 414, 640]) {
   test(`every value on a mechanized card is readable at ${width}px`, async () => {
