@@ -41,7 +41,7 @@ expeditionary forces, then print clean reference sheets for the table.
 
 ## Getting started
 
-1. **Open the app.** Double-click `army-builder.html`, or serve the folder (see
+1. **Open the app.** Double-click `index.html`, or serve the folder (see
    below) and open it in any modern browser.
 2. **Build a unit** in the *Unit Builder*, then **Save to Library**.
 3. **Create a Task Force** and add your units to its role slots.
@@ -56,12 +56,12 @@ There's a full step-by-step walkthrough, with screenshots, in the
 
 The app is one static file with no build step.
 
-- **Simplest:** open `army-builder.html` directly in your browser.
+- **Simplest:** open `index.html` directly in your browser.
 - **Served locally** (recommended if anything looks blocked by the browser):
 
   ```bash
   python3 -m http.server 3000
-  # then open http://localhost:3000/army-builder.html
+  # then open http://localhost:3000/index.html
   ```
 
 ## Works offline

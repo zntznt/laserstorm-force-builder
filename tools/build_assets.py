@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Regenerate the inlined offline assets in army-builder.html.
+Regenerate the inlined offline assets in index.html.
 
 The app embeds its fonts (Google Fonts: Bebas Neue + Barlow) and a subset of
 Font Awesome 6 *solid* icons directly in the HTML, inside:
@@ -17,7 +17,7 @@ Usage:         python3 tools/build_assets.py
 import re, sys, subprocess, base64, urllib.request, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-HTML = ROOT / "army-builder.html"
+HTML = ROOT / "index.html"
 FA_VERSION = "6.7.2"
 FA_CSS_URL   = f"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/{FA_VERSION}/css/all.min.css"
 FA_WOFF2_URL = f"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/{FA_VERSION}/webfonts/fa-solid-900.woff2"

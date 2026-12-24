@@ -50,7 +50,12 @@ jobs:
       - name: Fetch app file from main
         run: |
           git fetch origin main
-          git show FETCH_HEAD:laserstorm-force-builder.html > laserstorm-force-builder.html
+          # The app is index.html; people download it under its own name
+          git show FETCH_HEAD:index.html > laserstorm-force-builder.html
+
+      - name: Test the file that will be released
+        run: |
+          APP_HTML="$PWD/laserstorm-force-builder.html" node --test tools/data_safety.test.js tools/import_identity.test.js
 
       - name: Create release
         env:

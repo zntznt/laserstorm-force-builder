@@ -9,23 +9,22 @@ tabletop wargame *LaserStorm (2nd Edition)*. Players design custom units,
 assemble them into task forces and armies, and print game-ready reference
 sheets.
 
-The **entire application is one file**: `army-builder.html` (~7,500 lines).
+The **entire application is one file**: `index.html`.
 HTML, CSS, and JavaScript are all inline. There is no build step, no
 framework, no bundler. Open the file in a browser and it runs.
 
 ## Repo layout
 
 ```
-army-builder.html        The whole app. This is what you edit.
+index.html               The whole app. This is what you edit.
 README.md                User-facing intro + quick start (points at docs/USER_GUIDE.md)
 docs/USER_GUIDE.md       Full end-user guide (every page/feature)
 docs/images/             Screenshots embedded in the docs (regenerate if the UI changes)
-factions/                Shareable faction export JSONs (e.g. mechanicum-taghmata.json)
+factions/                Shareable faction export JSONs (e.g. mechanicum.json)
 tools/build_assets.py    Regenerates the inlined offline fonts/icons (see Running & testing)
 LICENSE
-package.json             Only dependency is Playwright (for testing the app)
-.claude/                 Worktrees / agent scratch — ignore
-node_modules/            Playwright only
+.github/workflows/       test.yml (every PR and main) and release.yml (see Releasing)
+.claude/, node_modules/  Local only, not in the repo
 ```
 
 `README.md` and `docs/` are **end-user** docs (how to *use* the app); this
@@ -42,7 +41,7 @@ gitignored.
 There is no dev server built into the app — serve the file statically:
 
 ```bash
-python3 -m http.server 3000        # then open http://localhost:3000/army-builder.html
+python3 -m http.server 3000        # then open http://localhost:3000/index.html
 ```
 
 For browser automation tests, Playwright is installed. Notes from
@@ -65,7 +64,7 @@ experience:
 
 - All data lives in **`localStorage` under the key `ls_army_builder`**
   (NOT `laserstorm-army-builder-state` — that's a common mistake).
-- The in-memory state is a module-level `let state` object (line ~1382).
+- The in-memory state is a module-level `let state` object.
 - `saveState()` is the **single persistence chokepoint** — every mutation
   goes through it. It also drives the undo stack (see below).
 - `_store()` is how changes are written. It never throws. `_diskJSON` is what this
@@ -185,24 +184,24 @@ diff <(jq -S . /tmp/before.json) <(jq -S . /tmp/after.json)
 Everything is in one `<script>`. Major sections, marked by
 `// ===...` banner comments:
 
-| Section | ~line | Contents |
-|---|---|---|
-| DATA: TRAITS | 1176 | Built-in trait definitions |
-| DATA: BUILT-IN UNITS | 1319 | Representative stock units |
-| STATE | 1382 | `state` object + all module-level globals |
-| PERSISTENCE | 1455 | `saveState`/`loadState`, migrations, **undo stack** |
-| UTILITY | 1606 | `esc`, `uid`, `confirmBtn`, `unitById`, `calcPoints` |
-| NAVIGATION | 2081 | `showPage()` |
-| DATA IMPORT / EXPORT | 2110 | Data page export/import, **per-army export/import** |
-| UNIT BUILDER | 2666 | The builder page + `calculateBuilder()` |
-| FACTIONS | 3189 | Faction CRUD |
-| LIBRARY | 3890 | Unit library page |
-| TASK FORCES | 4049 | TF CRUD, `TF_TYPES`, slots |
-| TACTICAL ASSETS | 4957 | Asset CRUD |
-| ARMIES | 5149 | Army list/detail, battle groups |
-| PRINT | 6002 | Print layout generation |
-| EXPEDITIONARY FORCES | 6974 | Force list/detail |
-| INIT | 7538 | Bootstrap: `loadState()`, `showPage("builder")`, keybindings |
+| Section | Contents |
+|---|---|
+| DATA: TRAITS | Built-in trait definitions |
+| DATA: BUILT-IN UNITS | Representative stock units |
+| STATE | `state` object + all module-level globals |
+| PERSISTENCE | `saveState`/`loadState`, migrations, **undo stack** |
+| UTILITY | `esc`, `uid`, `confirmBtn`, `unitById`, `calcPoints` |
+| NAVIGATION | `showPage()` |
+| DATA IMPORT / EXPORT | Data page export/import, **per-army export/import** |
+| UNIT BUILDER | The builder page + `calculateBuilder()` |
+| FACTIONS | Faction CRUD |
+| LIBRARY | Unit library page |
+| TASK FORCES | TF CRUD, `TF_TYPES`, slots |
+| TACTICAL ASSETS | Asset CRUD |
+| ARMIES | Army list/detail, battle groups |
+| PRINT | Print layout generation |
+| EXPEDITIONARY FORCES | Force list/detail |
+| INIT | Bootstrap: `loadState()`, `showPage("builder")`, keybindings |
 
 ### Pages (tabs)
 
@@ -241,7 +240,7 @@ through everything.
 
 - `calcPoints(unit)` returns per-role point costs.
 - Role/view mapping constants: `VIEW_PTS_KEY`, `VIEW_LABELS`,
-  `ROLE_COST_MAP` (~line 3398). View types: `unit`, `independent`, `hero`,
+  `ROLE_COST_MAP`. View types: `unit`, `independent`, `hero`,
   `command`, `cmdHero`.
 - `unitById(id)` resolves built-in or custom units.
 
@@ -348,17 +347,26 @@ through everything.
 
 ## Git workflow
 
-- Remote: `zntznt/laserstorm-army-builder`.
+- Remote: `zntznt/laserstorm-force-builder`.
+- **`main` is live**: GitHub Pages serves it, so a merge publishes to users.
 - **Do not commit or push unless asked.** When pushing, use
   `git push -u origin <branch>`.
 - Do not open a PR unless explicitly asked.
+
+## Releasing
+
+`release.yml` attaches the current `index.html` from `main` to a GitHub release
+as `laserstorm-force-builder.html`, after testing that exact file. It runs by hand,
+or when **any pushed branch** changes `.github/release-request.json`, so don't
+touch that file unless a release is wanted. `node --test tools/release.test.js`
+runs the workflow's own steps against a throwaway repository and a fake `gh`.
 
 ## Verifying changes
 
 Imports, saved data and recovery have tests that need nothing but Node:
 
 ```bash
-node --test tools/data_safety.test.js tools/import_identity.test.js
+node --test tools/data_safety.test.js tools/import_identity.test.js tools/release.test.js
 ```
 
 Trait picking, phone cards, keyboard use, dialogs and full storage are checked

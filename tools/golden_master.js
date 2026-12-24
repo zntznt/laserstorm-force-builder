@@ -12,6 +12,10 @@
 // An empty diff means the game math is unchanged. Any diff must be an
 // intended rules change, not an accident of the refactor.
 //
+// CI compares the output with tools/points_baseline.json. That file records the
+// current numbers, not correct ones: see docs/review/OPEN_RULES_QUESTIONS.md.
+// After an intended change, regenerate it in the same commit.
+//
 // Requires Playwright (installed globally in the dev container as
 // /opt/node22/lib/node_modules/playwright; adjust the require path if yours
 // differs, e.g. to the repo's own node_modules/playwright).
@@ -74,7 +78,7 @@ const URL = process.env.APP_URL || 'http://localhost:3000/index.html';
     ]};
     state.taskForces.push(tf);
     snap.tfPoints = tfPoints(tf);
-    snap.slotValues = tf.units.map(s => slotPointValue(tf, s));
+    snap.slotValues = tf.units.map(s => slotPointValue(s));
     snap.sectionLimits = tfSectionLimits(tf);
     snap.maxQty = tf.units.map(s => { const m = maxQtyForSlot(tf, s); return m===Infinity?'inf':m; });
 
