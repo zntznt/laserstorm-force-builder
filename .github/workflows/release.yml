@@ -27,6 +27,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
       - name: Resolve release parameters
         id: params
@@ -40,18 +43,24 @@ jobs:
             TITLE="${IN_TITLE:-$IN_TAG}"
             printf '%s' "$IN_NOTES" > /tmp/notes.md
           else
-            TAG=$(jq -r .tag .github/release-request.json)
+            TAG=$(jq -er .tag .github/release-request.json)
             TITLE=$(jq -r '.title // .tag' .github/release-request.json)
             cp .github/release-notes.md /tmp/notes.md 2>/dev/null || : > /tmp/notes.md
+          fi
+          if [[ ! "$TAG" =~ ^v[0-9][0-9A-Za-z.-]*$ || "$TITLE" == *$'\n'* ]]; then
+            echo "Not a usable tag (like v1.2.3) and one-line title: $TAG / $TITLE" >&2
+            exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "title=$TITLE" >> "$GITHUB_OUTPUT"
 
       - name: Fetch app file from main
+        id: app
         run: |
           git fetch origin main
           # The app is index.html; people download it under its own name
           git show FETCH_HEAD:index.html > laserstorm-force-builder.html
+          echo "sha=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Test the file that will be released
         run: |
@@ -62,6 +71,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.params.outputs.tag }}
           TITLE: ${{ steps.params.outputs.title }}
+          SHA: ${{ steps.app.outputs.sha }}
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $TAG already exists; nothing to do."
@@ -69,6 +79,6 @@ jobs:
           fi
           gh release create "$TAG" laserstorm-force-builder.html \
             --repo "$GITHUB_REPOSITORY" \
-            --target main \
+            --target "$SHA" \
             --title "$TITLE" \
             --notes-file /tmp/notes.md

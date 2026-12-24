@@ -4,7 +4,9 @@
 //
 // Runs the workflow's own steps, read from release.yml, in a throwaway repository
 // whose "origin" is a local folder, with a stand-in for gh that only records what
-// it was asked to do. Nothing here can reach GitHub.
+// it was asked to do. The workflows are read strictly: a step, trigger, permission
+// or option that isn't expected below fails the test before anything runs, so a
+// change there has to be made here too.
 const { test, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -16,14 +18,34 @@ const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const ASSET = 'laserstorm-force-builder.html';   // what people download
 
-// The "run: |" blocks of a workflow, with their env, in order.
-function steps(file) {
-  return read(file).split(/^      - /m).slice(1).map(text => {
-    const block = text.match(/^        run: \|\n((?:          .*\n|\n)*)/m), line = text.match(/^        run: (?!\|)(.+)$/m);
-    return { name: text.match(/^name: (.+)$/m)?.[1], run: block ? block[1].replace(/^ {10}/gm, '') : line?.[1],
-      env: Object.fromEntries([...(text.match(/^        env:\n((?:          .*\n)*)/m)?.[1] || '').matchAll(/^ +(\w+): (.*)$/gm)].map(m => [m[1], m[2]])) };
-  }).filter(s => s.run);
+// Splits a workflow into its text before the jobs and, per job, its options and
+// steps. Throws on anything it can't model, instead of skipping it.
+function parse(file) {
+  const [before, jobs] = read(file).split(/^jobs:\n/m);
+  return { before: before.trim(), jobs: Object.fromEntries(jobs.split(/^  (?=\w)/m).filter(Boolean).map(job => {
+    const [options, list] = job.split(/^    steps:\n/m);
+    return [options.split(':')[0], { options: options.split('\n').slice(1).map(l => l.trim()).filter(Boolean), steps: list.split(/^      - /m).slice(1).map(text => {
+      const step = { env: {}, with: {} };
+      let key;
+      for (const line of ('        ' + text).split('\n')) {
+        const top = line.match(/^ {8}(\w[\w-]*):(?: (.*))?$/), sub = line.match(/^ {10}(.*)$/);
+        if (top) {
+          key = top[1];
+          if (!['name', 'id', 'env', 'with', 'run', 'uses'].includes(key)) throw new Error(`${file}: unexpected "${key}:" in a step`);
+          if (key === 'run' && /^[|>]/.test(top[2]) && top[2] !== '|') throw new Error(`${file}: unexpected "run: ${top[2]}"`);
+          if (key !== 'env' && key !== 'with') step[key] = key === 'run' && top[2] === '|' ? '' : top[2];
+        } else if (sub && (key === 'env' || key === 'with')) { const m = sub[1].match(/^([\w-]+): (.+)$/); step[key][m[1]] = m[2]; }
+        else if (key === 'run' && (sub || !line.trim())) step.run += (sub ? sub[1] : '') + '\n';
+        else if (line.trim() && !line.trim().startsWith('#')) throw new Error(`${file}: can't read "${line}"`);
+      }
+      return step;
+    }) }];
+  })) };
 }
+const outline = job => job.steps.map(s => s.uses || s.name);
+// Any pushed branch that changes the request starts a release of main
+const PUSH = /\n  push:\n    paths:\n      - "\.github\/release-request\.json"\n/;
+const RELEASE = '.github/workflows/release.yml', TESTS = '.github/workflows/test.yml';
 
 let dir;
 beforeEach(() => {
@@ -52,16 +74,18 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 function release({ inputs = {}, exists = false, skipTests = false } = {}) {
   const out = path.join(dir, 'output');
   fs.writeFileSync(out, '');
-  const outputs = () => Object.fromEntries(fs.readFileSync(out, 'utf8').trim().split('\n').map(l => l.split(/=(.*)/s).slice(0, 2)));
-  for (const step of steps('.github/workflows/release.yml')) {
+  const outputs = {};   // by step id
+  for (const step of parse(RELEASE).jobs.release.steps) {
+    if (step.uses) continue;
     if (skipTests && step.name.startsWith('Test ')) continue;
     const env = { PATH: path.join(dir, 'bin') + ':' + process.env.PATH, HOME: dir, GITHUB_OUTPUT: out, GITHUB_REPOSITORY: 'example/invalid', RELEASE_EXISTS: exists ? '0' : '1' };
     for (const [k, v] of Object.entries(step.env)) {
-      env[k] = v.replace(/\$\{\{ inputs\.(\w+) \}\}/g, (_, n) => inputs[n] ?? '').replace(/\$\{\{ steps\.params\.outputs\.(\w+) \}\}/g, (_, n) => outputs()[n]).replace(/\$\{\{ github\.token \}\}/, 'none');
+      env[k] = v.replace(/\$\{\{ inputs\.(\w+) \}\}/g, (_, n) => inputs[n] ?? '').replace(/\$\{\{ steps\.(\w+)\.outputs\.(\w+) \}\}/g, (_, id, n) => outputs[id][n]).replace(/\$\{\{ github\.token \}\}/, 'none');
       assert.doesNotMatch(env[k], /\$\{\{/, `unknown expression in ${step.name}`);
     }
     const r = spawnSync('bash', ['-e', '-c', step.run.replaceAll('/tmp/', dir + '/')], { cwd: path.join(dir, 'work'), env, encoding: 'utf8' });
     if (r.status) return { failed: step.name, error: r.stderr || r.stdout };
+    if (step.id) outputs[step.id] = Object.fromEntries(fs.readFileSync(out, 'utf8').trim().split('\n').map(l => l.split(/=(.*)/s).slice(0, 2)));
   }
   return { published: fs.existsSync(path.join(dir, 'published')) ? fs.readFileSync(path.join(dir, 'published')) : null, notes: fs.readFileSync(path.join(dir, 'notes.md'), 'utf8') };
 }
@@ -74,7 +98,8 @@ test('a release publishes the current app, byte for byte, under its download nam
   const request = JSON.parse(read('.github/release-request.json'));
   const call = ghCalls().at(-1);
   assert.ok(call.startsWith(`release create ${request.tag} ${ASSET} `), call);
-  assert.ok(call.includes('--target main') && call.includes(`--title ${request.title}`), call);
+  const main = execFileSync('git', ['rev-parse', 'main'], { cwd: path.join(dir, 'origin.git'), encoding: 'utf8' }).trim();
+  assert.ok(call.includes(`--target ${main} `) && call.includes(`--title ${request.title}`), call);   // the tag names the commit the file came from
   assert.ok(r.notes.includes(ASSET), 'the notes name another file than the one attached');
 });
 test('a release started by hand uses the tag, title and notes that were typed in', () => {
@@ -102,11 +127,33 @@ test('nothing is published when the app is missing or fails its own tests', () =
   assert.equal(ghCalls().filter(c => c.startsWith('release create')).length, 0);
 });
 
-test('the test workflow runs every test file, and the points check', () => {
-  const runs = steps('.github/workflows/test.yml').map(s => s.run).join('\n');
+test('a release request without a proper tag or with a broken title stops before publishing', () => {
+  for (const request of ['{"title":"X"}', '{"tag":"","title":"X"}', '{"tag":"latest"}', '{"tag":"v1.1.0","title":"A\\ntag=v6.6.6"}']) {
+    fs.writeFileSync(path.join(dir, 'work/.github/release-request.json'), request);
+    assert.match(release({ skipTests: true }).failed ?? `published ${ghCalls().at(-1)}`, /^Resolve /, request);
+  }
+  assert.equal(ghCalls().length, 0);
+});
+
+test('the release workflow has exactly the expected steps, trigger and rights', () => {
+  const { before, jobs } = parse(RELEASE);
+  assert.deepEqual(Object.keys(jobs), ['release']);
+  assert.deepEqual(jobs.release.options, ['runs-on: ubuntu-latest']);
+  assert.deepEqual(outline(jobs.release), ['actions/checkout@v4', 'actions/setup-node@v4', 'Resolve release parameters', 'Fetch app file from main', 'Test the file that will be released', 'Create release']);
+  assert.ok(before.endsWith('permissions:\n  contents: write'), before);
+  assert.match(before, PUSH);
+});
+test('the test workflow runs every test file and compares the points, and nothing can hide a failure', () => {
+  const { before, jobs } = parse(TESTS);
+  assert.equal(before, 'name: Tests\n\non:\n  pull_request:\n  push:\n    branches: [main]\n  workflow_dispatch:\n\npermissions:\n  contents: read');
+  assert.deepEqual(Object.values(jobs).map(j => j.options), [['runs-on: ubuntu-latest', 'timeout-minutes: 10'], ['runs-on: ubuntu-latest', 'timeout-minutes: 15']]);
+  assert.deepEqual(Object.values(jobs).map(outline), [
+    ['actions/checkout@v4', 'actions/setup-node@v4', 'Data, imports and release packaging'],
+    ['actions/checkout@v4', 'actions/setup-node@v4', 'Install Playwright', 'Pages, keyboard, accessibility and first use', 'Points are unchanged']]);
+  const runs = Object.values(jobs).flatMap(j => j.steps).map(s => s.run || '').join('\n');
   for (const f of fs.readdirSync(__dirname).filter(f => f.endsWith('.test.js'))) assert.ok(runs.includes('tools/' + f), `${f} never runs in CI`);
-  assert.match(runs, /golden_master\.js/);
-  assert.doesNotMatch(read('.github/workflows/test.yml'), /contents: write|secrets\.|gh release/);
+  assert.match(runs, /node tools\/golden_master\.js points\.json\ndiff tools\/points_baseline\.json points\.json\n/);
+  assert.doesNotMatch(runs, /\|\||;|&|set \+e|secrets|\bgh\b/);
 });
 test('docs and tools only point at app files that exist', () => {
   const wrong = [];
