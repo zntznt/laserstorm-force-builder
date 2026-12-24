@@ -216,3 +216,68 @@ for (const kind of KINDS.slice(1)) {
     assert.deepEqual([s.taskForces.length, s.armies.length, s.expeditionaryForces.length], want);
   });
 }
+
+// ----------------------------------------------------------- failed imports
+for (const kind of KINDS) {
+  test(`a ${kind} import that fails half-way leaves the save, undo and backup reminder alone`, () => {
+    const app = boot();
+    app.importFile('full', { customUnits: [{ ...sample().customUnits[0], name: 'Mine' }] });
+    app.run('saveState()');
+    const before = { ...app.store }, steps = app.run('_undoStack.length'), state = app.state();
+    // Fail after the data has been written, where the old rollback was blind.
+    app.run(`{ const save = saveState; saveState = () => { save(); throw new Error('boom'); }; }`);
+    app.importFile(kind, bundleFor(kind));
+    assert.deepEqual(app.store, before);
+    assert.deepEqual(app.state(), state);
+    assert.equal(app.run('_undoStack.length'), steps);
+  });
+}
+
+// ------------------------------------------------------------ corrupt saves
+const CORRUPT = '{"customUnits":[{"na';
+const banner = app => app.el('rescue-banner').style.display;
+
+test('a corrupt save is set aside and the user is told', () => {
+  const app = boot({ [KEY]: CORRUPT });
+  assert.equal(app.store[RESCUE], CORRUPT);
+  assert.equal(app.store[KEY], undefined);
+  assert.equal(banner(app), 'block');
+});
+
+test('undo after a corrupt save never writes the corrupt data back', () => {
+  const app = boot({ [KEY]: CORRUPT });
+  app.importFile('full', sample());
+  app.run('undoState()');
+  assert.deepEqual(app.disk().customUnits, []);
+  assert.deepEqual(app.state().customUnits, []);
+});
+
+test('undo ignores a history step it cannot read', () => {
+  const app = boot({ [KEY]: JSON.stringify(sample()) });
+  const before = app.store[KEY];
+  app.run(`_undoStack.push('{"broken'); undoState();`);
+  assert.equal(app.store[KEY], before);
+});
+
+test('a second corrupt save does not replace the first rescued copy', () => {
+  const app = boot({ [KEY]: '{"second', [RESCUE]: CORRUPT });
+  assert.ok(app.store[RESCUE].includes(CORRUPT) && app.store[RESCUE].includes('{"second'));
+});
+
+test('the rescue notice stays until the copy is discarded', () => {
+  const app = boot({ [RESCUE]: CORRUPT });
+  assert.equal(banner(app), 'block');
+  app.run('discardRescue()');
+  assert.equal(banner(app), 'none');
+  assert.equal(app.store[RESCUE], undefined);
+  assert.notEqual(banner(boot()), 'block');
+});
+
+test('undoing back to a poisoned save cleans it too', () => {
+  const bad = sample();
+  bad.customUnits[0].speed = POISON;
+  const app = boot({ [KEY]: JSON.stringify({ schemaVersion: 1, ...bad }) });
+  app.run('saveState(); undoState()');
+  app.renderEverything();
+  assertInert(app.html, 'undo');
+});

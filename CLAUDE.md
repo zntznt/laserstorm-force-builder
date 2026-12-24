@@ -68,6 +68,10 @@ experience:
 - The in-memory state is a module-level `let state` object (line ~1382).
 - `saveState()` is the **single persistence chokepoint** — every mutation
   goes through it. It also drives the undo stack (see below).
+- A save that can't be read moves to `ls_army_builder_corrupt` and
+  `#rescue-banner` stays up until the user discards it.
+- `_atomicImport()` wraps every importer: any throw restores memory, the stored
+  save, the undo history and the backup reminder.
 - `loadState()` runs migrations on load (legacy trait formats, BG entry
   ids, emoji→FontAwesome icon names, etc.). When changing a data shape,
   add a migration here rather than breaking old saves.

@@ -409,7 +409,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
   *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
 }
 /* ── Backup reminder banner ───────────────────────────────────────────── */
-#backup-nudge{display:none;max-width:1200px;margin:14px auto 0;padding:0 20px}
+#backup-nudge,#rescue-banner{display:none;max-width:1200px;margin:14px auto 0;padding:0 20px}
 .backup-nudge-inner{display:flex;align-items:center;gap:12px;background:#1b1407;border:1px solid #ffb74d4d;border-radius:8px;padding:10px 14px}
 .backup-nudge-inner > .fa-solid{color:#ffb74d;font-size:15px;flex-shrink:0}
 .backup-nudge-text{flex:1;min-width:0;font-size:12.5px;color:#f0d4a8;line-height:1.45}
@@ -420,7 +420,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 .backup-nudge-dismiss{background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:11px;font-weight:600;padding:6px 8px;white-space:nowrap;border-radius:6px;transition:color .15s}
 .backup-nudge-dismiss:hover{color:var(--text-primary)}
 @media(max-width:640px){
-  #backup-nudge{margin-top:10px;padding:0 10px}
+  #backup-nudge,#rescue-banner{margin-top:10px;padding:0 10px}
   .backup-nudge-inner{flex-wrap:wrap;gap:8px}
   .backup-nudge-text{flex-basis:100%;font-size:12px}
   .backup-nudge-actions{width:100%;justify-content:flex-end}
@@ -442,6 +442,18 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
   <button id="nav-undo-btn" onclick="undoState()" title="Undo last change (Ctrl+Z)"><i class="fa-solid fa-rotate-left"></i> Undo</button>
   <a href="https://www.wargamevault.com/product/476399/laserstorm-2nd-edition?affiliate_id=564654" target="_blank" rel="noopener" class="nav-buy-link" style="margin-left:auto;margin-right:12px;padding:5px 13px;background:#007eff;color:#fff;border-radius:20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;text-decoration:none;white-space:nowrap;transition:background .2s" onmouseover="this.style.background='#0066cc'" onmouseout="this.style.background='#007eff'">Buy LaserStorm</a>
 </nav>
+
+<!-- Shown while a damaged save that couldn't be opened is set aside -->
+<div id="rescue-banner" role="alert">
+  <div class="backup-nudge-inner">
+    <i class="fa-solid fa-triangle-exclamation"></i>
+    <span class="backup-nudge-text"><strong>Your saved data was damaged and couldn't be opened.</strong> A copy has been kept. Download it before discarding, then import your latest backup from the Data page.</span>
+    <div class="backup-nudge-actions">
+      <button class="backup-nudge-backup" onclick="downloadRescue()"><i class="fa-solid fa-download"></i> Download copy</button>
+      <button class="backup-nudge-dismiss" onclick="confirmBtn(this,discardRescue)">Discard copy</button>
+    </div>
+  </div>
+</div>
 
 <!-- Reminds the user to export a backup, since all data lives only in localStorage -->
 <div id="backup-nudge" role="status">
@@ -1850,17 +1862,11 @@ function undoState() {
   _slotAssignedMap = null;
   if (!_undoStack.length) return;
   const prev = _undoStack.pop();
+  let saved;
+  try { saved = _cleanBundle(JSON.parse(prev)); }   // before writing: never store what we can't read
+  catch (e) { _updateUndoBtn(); showToast("That change can't be undone."); return; }
   localStorage.setItem("ls_army_builder", prev);
-  const saved = JSON.parse(prev);
-  state.customUnits = saved.customUnits || [];
-  state.customFactions = saved.customFactions || [];
-  state.customTraits = saved.customTraits || [];
-  state.customTFTypes = saved.customTFTypes || [];
-  state.customTacticalAssets = saved.customTacticalAssets || [];
-  state.taskForces = saved.taskForces || [];
-  state.armies = saved.armies || [];
-  state.expeditionaryForces = saved.expeditionaryForces || [];
-  state.tfTemplates = saved.tfTemplates || [];
+  _DATA_KEYS.forEach(k => { state[k] = saved[k] || []; });
   _updateUndoBtn();
   _rerenderCurrentPage();
   _showUndoToast();
@@ -1966,15 +1972,7 @@ function loadState() {
   if (raw) {
     try {
       const saved = _cleanBundle(JSON.parse(raw));
-      state.customUnits = saved.customUnits || [];
-      state.customFactions = saved.customFactions || [];
-      state.customTraits = saved.customTraits || [];
-      state.customTFTypes = saved.customTFTypes || [];
-      state.customTacticalAssets = saved.customTacticalAssets || [];
-      state.taskForces = saved.taskForces || [];
-      state.armies = saved.armies || [];
-      state.expeditionaryForces = saved.expeditionaryForces || [];
-      state.tfTemplates = saved.tfTemplates || [];
+      _DATA_KEYS.forEach(k => { state[k] = saved[k] || []; });
       state.schemaVersion = saved.schemaVersion || 0;
       const needsStamp = state.schemaVersion < SCHEMA_VERSION;
       _migrateState();
@@ -1986,11 +1984,34 @@ function loadState() {
       // Always run: drop BG entries left dangling by deletions since last save
       pruneOrphanedBGEntries();
     } catch(e) {
-      // Don't let the next saveState() overwrite a possibly hand-recoverable
-      // save - stash the corrupt payload under a side key first.
-      try { localStorage.setItem("ls_army_builder_corrupt", raw); } catch(e2) {}
+      _DATA_KEYS.forEach(k => { state[k] = []; });
+      _setAsideCorruptSave(raw);
     }
   }
+  _showRescueNotice();
+}
+
+// ── Corrupt-save rescue ─────────────────────────────────────────────────────
+// An unreadable save may still be recoverable by hand, so it moves to a side
+// key (out of reach of saveState and undo) and a notice stays up until the
+// user discards it. A later corrupt save is appended, never overwriting.
+const _RESCUE_KEY = "ls_army_builder_corrupt";
+function _setAsideCorruptSave(raw) {
+  const earlier = localStorage.getItem(_RESCUE_KEY);
+  localStorage.removeItem("ls_army_builder");   // first, so a nearly full storage has room for the copy
+  try { localStorage.setItem(_RESCUE_KEY, earlier ? earlier + "\n\n" + raw : raw); }
+  catch (e) { localStorage.setItem("ls_army_builder", raw); }
+}
+function _showRescueNotice() {
+  const el = document.getElementById("rescue-banner");
+  if (el) el.style.display = localStorage.getItem(_RESCUE_KEY) ? "block" : "none";
+}
+function downloadRescue() {
+  _downloadText(localStorage.getItem(_RESCUE_KEY) || "", "laserstorm-damaged-save.txt", "text/plain");
+}
+function discardRescue() {
+  localStorage.removeItem(_RESCUE_KEY);
+  _showRescueNotice();
 }
 
 // Bring loaded or imported data up to the current shape. Every step only
@@ -3027,6 +3048,13 @@ function _openExportModal(payload, title, summary, fnameBase){
   openModal("modal-export-json");
 }
 
+function _downloadText(text, fname, type){
+  const url = URL.createObjectURL(new Blob([text], {type}));
+  const a = document.createElement("a");
+  a.href = url; a.download = fname; document.body.appendChild(a); a.click();
+  document.body.removeChild(a); setTimeout(()=>URL.revokeObjectURL(url), 1000);
+}
+
 // Derive a filename from whatever JSON is currently shown, so this works for
 // army / task force exports (opened from their own pages) too.
 function downloadExportJSON(){
@@ -3046,11 +3074,7 @@ function downloadExportJSON(){
                              "laserstorm-selection";
     fname = (base.replace(/[^a-z0-9\-]+/gi,"_").replace(/_+/g,"_").replace(/^_|_$/g,"")||"laserstorm-export")+"-"+stamp+".json";
   } catch(e){}
-  const blob = new Blob([json], {type:"application/json"});
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url; a.download = fname; document.body.appendChild(a); a.click();
-  document.body.removeChild(a); setTimeout(()=>URL.revokeObjectURL(url), 1000);
+  _downloadText(json, fname, "application/json");
   const btn = document.getElementById("export-download-btn");
   if(btn){ btn.innerHTML='<i class="fa-solid fa-check"></i> Downloaded'; setTimeout(()=>{ btn.innerHTML='<i class="fa-solid fa-download"></i> Download .json'; },1800); }
 }
@@ -3267,14 +3291,19 @@ function _readExport(raw, msgId){
 }
 function safeImportId(id){ return typeof id==="string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(id); }
 
-// Run an importer so that ANY throw restores the pre-import state instead of
-// leaving a half-applied bundle that the next saveState() would persist.
+// Run an importer so that ANY throw puts everything back: memory, the stored
+// save, the undo history and the backup reminder. The importers save before
+// they render, so restoring memory alone would leave the bad save on disk.
 function _atomicImport(fn){
-  const snapshot = JSON.stringify(state);
+  const snapshot = JSON.stringify(state), history = _undoStack.slice();
+  const stored = ["ls_army_builder", _BACKUP_KEY].map(k=>[k, localStorage.getItem(k)]);
   try { return fn(); }
   catch(e){
-    try { const s = JSON.parse(snapshot); Object.keys(s).forEach(k=>{ state[k]=s[k]; }); } catch(_){}
+    Object.assign(state, JSON.parse(snapshot));
     _unitIdCache=null; _calcPtsCache=null; _slotAssignedMap=null;
+    _undoStack.splice(0, _undoStack.length, ...history);
+    _updateUndoBtn();
+    stored.forEach(([k,v])=>{ if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); });
     throw e;
   }
 }

@@ -396,6 +396,13 @@ want your work back.
 
 ---
 
+### If your saved data is damaged
+
+If the app can't open your saved data, it starts empty and shows a notice at the
+top. **Download copy** saves the damaged data to a file; it may still be
+recoverable by hand. Then import your latest backup, and use **Discard copy** to
+clear the notice.
+
 ## 12. Tips & shortcuts
 
 - **Undo** - made a mistake? Press **Ctrl+Z** (or **Cmd+Z** on a Mac), or use the
