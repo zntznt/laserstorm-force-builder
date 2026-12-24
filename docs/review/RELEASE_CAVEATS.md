@@ -16,11 +16,16 @@ The branches are stacked: each contains the ones above it.
 | 2 | `fix/save-and-access` | Full storage, backups, keyboard use, dialogs, phone cards |
 | 3 | `fix/import-identity` | Same-named items are no longer swapped on import |
 | 4 | `fix/accessibility` | Names, contrast, touch targets, status messages, unfinished units, file upload on every import |
-| 5 | `fix/release-readiness` | Release workflow, tests in CI, corrected docs. No change to the app |
+| 5 | `fix/accessibility-followup` | Corrections to 4 from a last independent review |
+| 6 | `fix/release-readiness` | Release workflow, tests in CI, corrected docs. No change to the app |
 
 **Never merge 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the
 save to the rescue copy.
+
+**Never merge 4 without 5.** On its own, 4 can delete an army by accident: press
+Delete, change your mind, type a points target and press Enter twice. (Undo brings
+it back.)
 
 The exact steps are in [REVIEW_SEQUENCE.md](REVIEW_SEQUENCE.md).
 
@@ -63,16 +68,20 @@ changed.
   without doing anything. A release needs a new tag.
 - **The notes are the first release's** ("First release of the ..."). They need new
   text, which is the owner's to write. The points above belong in it.
-- **Any pushed branch** that changes `.github/release-request.json` starts a
-  release of whatever is on `main`. Whether to limit that to `main` is the
-  owner's choice.
+- **A release now starts only from `main`**, or by hand. v1.0.0 was made by pushing
+  a feature branch; doing that again would have published the old app under the new
+  version. The change is a commit of its own, so it can be reverted alone.
+- **Pages doesn't wait for the tests.** It publishes `main` even if they fail. Only
+  a required check in the repository settings would prevent that; it is the
+  owner's choice and nothing was changed there.
+- A release runs the data and import tests on its file, not the browser tests.
 - Not tested: Safari, Firefox, real phones, real screen readers, a printer. With
   a screen reader, check whether "Confirm: ..." and import results are read twice:
   the app announces them, and some readers also read the changed or focused text.
 - `tools/render_master.js` isn't part of CI: its output changes with every
   intended change to a card, so it stays a tool for comparing before and after.
 
-Fixed on branch 5: the release workflow fetched a file renamed in June (#9), docs
+Fixed on branch 6: the release workflow fetched a file renamed in June (#9), docs
 and `build_assets.py` named old files (#10), and nothing ran in CI (#11).
 
 Points and rules that are still undecided: see
