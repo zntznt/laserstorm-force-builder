@@ -62,6 +62,16 @@ changed.
   to the guide.
 - **After a reload** the app opens an empty Unit Builder, not the list you were on.
 
+## Known and left as they are
+
+Found by the last review, which called the app safe to ship. Neither loses data,
+so the reviewed version wasn't changed for them.
+
+- Right after typing a points target, a click with Ctrl held is ignored. The typed
+  value is kept.
+- Right after typing a new group name, pressing Remove on an entry saves both, but
+  keyboard focus goes to the page instead of the next entry.
+
 ## Before a GitHub release
 
 - **The request still says v1.0.0**, which exists, so the workflow would stop
@@ -75,7 +85,9 @@ changed.
   a required check in the repository settings would prevent that; it is the
   owner's choice and nothing was changed there.
 - A release runs the data and import tests on its file, not the browser tests.
-- Not tested: Safari, Firefox, real phones, real screen readers, a printer. With
+- Tested in Chrome 153 and 159. In Firefox 159, only editing, deleting and the phone
+  navigation were tried. Not tested: Safari, real phones, a Mac, real screen readers,
+  a printer. With
   a screen reader, check whether "Confirm: ..." and import results are read twice:
   the app announces them, and some readers also read the changed or focused text.
 - `tools/render_master.js` isn't part of CI: its output changes with every
