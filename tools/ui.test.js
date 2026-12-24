@@ -486,7 +486,7 @@ for (const [what, change, left] of [
     await otherTab(change);
     await page.click('#ct-save-btn');
     assert.deepEqual(await page.evaluate(() => state.customTraits.map(t => t.cost)), left);
-    assert.match(await page.textContent('#custom-trait-msg'), new RegExp(`${what} in the meantime`));
+    assert.match(await page.textContent('#custom-trait-msg'), new RegExp(`${what} in the meantime\\.`));
     assert.equal(await page.inputValue('#ct-description'), 'mine');
   });
 }
@@ -497,6 +497,120 @@ test('undoing a trait requirement does not make an untouched unit count as unsav
   await undo();
   assert.equal(await page.evaluate(() => _builderDirty()), false);
   assert.equal(await offered(), false);
+});
+// The form holds a unit that is not in the library, with its own costs: 3 for the stand, 4 for the weapon.
+async function openUnsaved() {
+  await openGuards();
+  await setTrait('1');   // stored the way the editor stores it, so undoing by hand gives the same text
+  await page.evaluate(() => { state.customUnits[0].weapons[0].traits[0][1] = 4; saveState(); editUnit('custom_1'); deleteCustomUnit('custom_1'); });
+  assert.deepEqual(await formCosts(), [3, 4]);
+}
+const formCosts = () => page.evaluate(() => [currentBuilderTraits, builderWeapons[0].traits].map(l => l.find(t => ['Zeal', 'Fervour'].includes(t[0]))?.[1]));
+test('undo takes back the last trait change, also when an earlier one started from the same data', async () => {
+  await openUnsaved();
+  await setTrait('2'); await setTrait('1'); await setTrait('6');
+  await undo();
+  assert.deepEqual(await formCosts(), [1, 1]);
+  await undo();
+  assert.deepEqual(await formCosts(), [2, 2]);
+  await undo();
+  assert.deepEqual(await formCosts(), [3, 4]);
+});
+test('undoing other things in between does not lose what a unit paid', async () => {
+  await openUnsaved();
+  await setTrait('2'); await setTrait('1');
+  await page.evaluate(() => { state.armies[0].name = 'Other'; saveState(); });
+  await undo(); await undo(); await undo();
+  assert.deepEqual(await formCosts(), [3, 4]);
+});
+test('a trait change from before another tab saved is not taken back later', async () => {
+  await openUnsaved();
+  await setTrait('2');
+  await otherTab(() => { state.customTraits[0].cost = 1; saveState(); });
+  await setTrait('6');
+  await undo();
+  assert.deepEqual(await formCosts(), [1, 1]);
+});
+for (const [how, aside] of [
+  ['a class change', () => { const c = document.getElementById('b-class'); c.value = 'afv'; c.dispatchEvent(new Event('change', { bubbles: true })); }],
+  ['another unit', () => editUnit('custom_2')],
+]) {
+  test(`a unit set aside by ${how} between a trait change and its undo gets its costs back`, async () => {
+    await openUnsaved();
+    await page.fill('#b-speed', '7');
+    await setTrait('2');
+    await page.evaluate(aside);
+    await undo();
+    await page.click('[onclick="bringBackUnit()"]');
+    assert.deepEqual(await formCosts(), [3, 4]);
+  });
+}
+test('a unit brought back between a trait change and its undo gets its costs back', async () => {
+  await openUnsaved();
+  await page.fill('#b-speed', '7');
+  await page.evaluate(() => editUnit('custom_2'));
+  await setTrait('2');
+  await page.click('[onclick="bringBackUnit()"]');
+  await undo();
+  assert.deepEqual(await formCosts(), [3, 4]);
+});
+test('a trait picked anew after its cost changed goes back to the list price', async () => {
+  await openUnsaved();
+  await setTrait('2');
+  await page.evaluate(() => openTraitPicker('stand'));
+  await pick('Zeal').locator('input').uncheck(); await pick('Zeal').locator('input').check();
+  await page.keyboard.press('Escape');
+  await undo();
+  assert.deepEqual(await formCosts(), [1, 4]);
+});
+test('undoing a rename onto a name the unit already has keeps the two apart', async () => {
+  await openUnsaved();
+  await page.evaluate(() => { currentBuilderTraits.push(['Fervour', 5, 'y']); calculateBuilder(); });
+  await setTrait('2', 'Fervour');
+  await undo();
+  assert.deepEqual(await page.evaluate(() => currentBuilderTraits.map(t => t.slice(0, 3))), [['Zeal', 3, 'x'], ['Fervour', 5, 'y']]);
+});
+test('unsaved edits stay in the form when undo gives a saved unit its own cost back', async () => {
+  await openGuards();
+  await page.fill('#b-speed', '7');
+  await setTrait('2');
+  await undo();
+  assert.equal(await page.inputValue('#b-speed'), '7');
+  assert.equal(await offered(), false);
+  await update();
+  const { speed, costs } = await guards();
+  assert.deepEqual([speed, costs], [7, [3, 1]]);
+});
+test('a unit opened after a trait change is still right after its undo', async () => {
+  await openGuards();
+  const was = await guards();
+  await page.evaluate(() => resetBuilder());
+  await setTrait('2');
+  await page.evaluate(() => { state.armies[0].name = 'Other'; saveState(); });
+  await undo();   // reads all units anew
+  await page.evaluate(() => editUnit('custom_1'));
+  await undo();
+  await update();
+  assert.deepEqual(await guards(), was);
+});
+test('the faction list of the builder follows undo and imports', async () => {
+  await openGuards();
+  const listed = () => page.evaluate(() => [...document.getElementById('b-faction').options].map(o => o.text));
+  await page.evaluate(() => { state.customFactions.push({ id: 'fac_n', name: 'Newcomers', icon: 'flag', color: '#aa5500' }); saveState(); rebuildFactionSelect('fac_n'); });
+  await undo();
+  assert.ok(!(await listed()).includes('Newcomers'));
+  await update();
+  assert.equal(await page.evaluate(() => state.customUnits[0].faction), '');
+  await page.click('#tab-data');
+  await page.evaluate(() => _atomicImport(() => importFaction({ customFactions: [{ id: 'fac_i', name: 'Imported', icon: 'flag', color: '#aa5500' }], customUnits: [], customTraits: [] })));
+  await page.click('#tab-builder');
+  assert.ok((await listed()).includes('Imported'));
+});
+test('another class for a saved unit counts as unsaved work', async () => {
+  await open(1200, 900, data());
+  await page.evaluate(() => { resetBuilder(); document.getElementById('b-name').value = 'Plain'; saveToLibrary(); });
+  await page.selectOption('#b-class', 'afv');
+  assert.equal(await page.evaluate(() => _builderDirty()), true);
 });
 test('undoing the first save of a unit leaves its form as a new unit', async () => {
   await openGuards();

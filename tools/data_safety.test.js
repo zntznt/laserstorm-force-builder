@@ -600,6 +600,11 @@ for (const [what, data] of [
     assert.deepEqual([code, out.slice(1)], [0, ['All points are the same.']]);
   });
 }
+test('comparing with a version that keeps numbers as ids is not a false alarm', () => {
+  const rule = 'if(_WORDS.has(key) && v!=null) v =';
+  const { code, out } = compareRun(backupOf(renamed([['custom_1', 7]])), [rule, 'if(_WORDS.has(key) && v!=null && typeof v!=="number") v =']);
+  assert.deepEqual([code, out.slice(1)], [0, ['All points are the same.']]);
+});
 for (const [a, b] of [[7, '7'], ['a<', 'a>']]) {
   test(`comparing sees that ids ${JSON.stringify(a)} and ${JSON.stringify(b)} become one`, () => {
     const data = sample();
