@@ -23,6 +23,7 @@ The branches are stacked: each contains the ones above it.
 | 9 | `fix/unreadable-limits` | A limit the browser can't read no longer removes the saved one |
 | 10 | `fix/final-review` | Picking a trait no longer changes the costs a unit came with; a tool that compares your own lists with the published version |
 | 11 | `fix/stale-builder` | Update Unit no longer saves an old version over what undo, a restored backup or another tab put there; corrections to 10 |
+| 12 | `fix/draft-costs` | Corrections to 11 from an independent review; undo gives an unsaved unit its own trait costs back |
 
 **Never merge 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the
@@ -32,8 +33,9 @@ save to the rescue copy.
 Delete, change your mind, type a points target and press Enter twice. (Undo brings
 it back.)
 
-**Don't merge 10 without 11.** On its own, the picker fix in 10 can save a trait cost
-that was just undone, and the comparison tool can call lists the same that it didn't compare.
+**Never merge 10 or 11 without 12.** On its own, the picker fix in 10 can save a trait
+cost that was just undone, and its comparison tool can call lists the same that it didn't
+compare. On its own, 11 replaces the open unit even when restoring a backup failed.
 
 The exact steps are in [REVIEW_SEQUENCE.md](REVIEW_SEQUENCE.md).
 
@@ -72,6 +74,9 @@ changed.
 - **First steps.** Nothing in the app explains unit, task force, army, or links
   to the guide.
 - **After a reload** the app opens an empty Unit Builder, not the list you were on.
+- **Empty battle groups print a page each**, with only a heading and "No units". A new
+  army has three groups, so this is common. The overview page lists them anyway, and
+  empty army groups are already skipped. Should these be too?
 - **`1.500` means 1.5**, in every browser and in the version on `main`. As a
   points target it becomes 1, and the old target is replaced. The app can't know
   whether 1500 was meant, so nothing was changed.
@@ -133,6 +138,16 @@ so the reviewed version wasn't changed for them.
 - Right after typing a new group name, pressing Remove on an entry saves both, but
   keyboard focus goes to the page instead of the next entry.
 
+Found later, and small:
+
+- After undoing the first save of a unit, the form holds the only copy but doesn't count
+  as unsaved work, so opening another unit drops it.
+- If another tab changes the open unit while you type in it, what was typed until then
+  is offered back; the next keys go into the new version.
+- `compare_backup.js` treats ids as the app does: always text. The app never makes other
+  ids. In a hand-made file with numbers as ids, the app drops the links from armies to
+  task forces and from forces to armies. The tool reports that as changed points.
+
 ## Before a GitHub release
 
 - **The request still says v1.0.0**, which exists, so the workflow would stop
@@ -149,6 +164,9 @@ so the reviewed version wasn't changed for them.
 - Tested in Chrome 153 and 159. In Firefox 151 and 159: building with the keyboard,
   backup, restore, import, undo, two tabs, full storage and a damaged save, all on
   branch 6. Not tested: Safari, real phones, a Mac, real screen readers, a printer.
+  Printing was checked as PDF in Chrome 153, letter and A4, on branch 12: task forces,
+  armies and forces of up to 30 units, transports, and very long cards. No unit was
+  missing, cut off or split between pages.
   With a screen reader, check whether "Confirm: ..." and import results are read twice:
   the app announces them, and some readers also read the changed or focused text.
 - **One test in `ui.test.js` fails in Playwright's Firefox**: "every page can be
