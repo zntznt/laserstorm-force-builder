@@ -43,8 +43,9 @@ function parse(file) {
   })) };
 }
 const outline = job => job.steps.map(s => s.uses || s.name);
-// Any pushed branch that changes the request starts a release of main
-const PUSH = /\n  push:\n    paths:\n      - "\.github\/release-request\.json"\n/;
+// Only on main: a release always takes the app from there, so a request on another
+// branch would publish the old app under the new version
+const PUSH = /\n  push:\n    branches: \[main\]\n    paths:\n      - "\.github\/release-request\.json"\n/;
 const RELEASE = '.github/workflows/release.yml', TESTS = '.github/workflows/test.yml';
 
 let dir;

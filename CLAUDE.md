@@ -357,8 +357,8 @@ through everything.
 
 `release.yml` attaches the current `index.html` from `main` to a GitHub release
 as `laserstorm-force-builder.html`, after testing that exact file. It runs by hand,
-or when **any pushed branch** changes `.github/release-request.json`, so don't
-touch that file unless a release is wanted. `node --test tools/release.test.js`
+or when a push to `main` changes `.github/release-request.json`, so don't touch
+that file unless a release is wanted. `node --test tools/release.test.js`
 runs the workflow's own steps against a throwaway repository and a fake `gh`.
 
 ## Verifying changes
