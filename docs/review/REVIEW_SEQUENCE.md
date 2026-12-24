@@ -1,6 +1,6 @@
 # Review sequence
 
-For the sixteen stacked branches prepared in December 2026. Everything up to step 4
+For the eighteen stacked branches prepared in December 2026. Everything up to step 4
 is local and changes nothing. **Step 5 publishes to users.**
 
 ## 1. Check that nothing has moved
@@ -9,14 +9,15 @@ is local and changes nothing. **Step 5 publishes to users.**
 cd ~/repos/laserstorm-force-builder
 git fetch origin
 git log -1 --format=%h origin/main
-for b in data-safety save-and-access import-identity accessibility accessibility-followup release-readiness browser-compat trait-cost-decimal unreadable-limits final-review stale-builder draft-costs trait-undo regroup-units undo-from-library; do git log -1 --format="%h $b" fix/$b; done
+for b in data-safety save-and-access import-identity accessibility accessibility-followup release-readiness browser-compat trait-cost-decimal unreadable-limits final-review stale-builder draft-costs trait-undo regroup-units undo-from-library import-ids; do git log -1 --format="%h $b" fix/$b; done
+git log -1 --format=%h feat/move-between-groups
 ```
 
 Expected: `8d7d3d7`, then `2b72d42`, `c2639cc`, `74053a1`, `a41f5db`, `53aa705`,
 `fda99af`, `c6838ec`, `c8aa84b`, `f2fdf7c`,
 `20f84ba`, `4a11c9a`,
 `02d347a`, `337d3eb`, `3c2b470`,
-`8ba3a90`. Branch 16 is on top of those. If `main` has moved, stop: the stack has to be brought up to date and tested again first.
+`8ba3a90`, `60fec72` (branch 17), `30a95fb` (branch 16). Branch 18 is on top of those. If `main` has moved, stop: the stack has to be brought up to date and tested again first.
 
 ## 2. Read the changes, in this order
 
@@ -74,20 +75,26 @@ follows an undo, a restored backup and another tab.
 
 **Branch 14, `fix/regroup-units`,** is one commit about battle groups: `_assignRest`.
 
-**Branch 15, `fix/undo-from-library`,** corrects 13, so publish 10 to 15 together. Look
+**Branch 15, `fix/undo-from-library`,** corrects 13. Look
 hardest at `_syncBuilder`. After any change there, also run
 `node tools/builder_random.js`: random work in the builder, checked after every step.
 
 **Branch 16, `feat/move-between-groups`,** is the one new feature: `moveEntry` and
-`_sameEntry`. To publish without it, use branch 15.
+`_sameEntry`.
 
-**To stop earlier than branch 16,** use that branch and its worktree in steps 3 and 5:
-`browser-compat`, `trait-cost`, `unreadable-limits` or `undo-from-library`. Whatever is above it isn't published.
+**Branch 17, `fix/import-ids`,** is about files in which two records share an id: `_idTwins`,
+and `separate` in `_migrateState`.
+
+**Branch 18, `fix/undo-weapons`,** corrects 15, so publish 10 to 18 together. Look hardest at
+`_weaponAt`: which weapon of the saved unit one in the form is.
+
+**To stop earlier than branch 18,** use that branch and its worktree in steps 3 and 5:
+`browser-compat`, `trait-cost` or `unreadable-limits`. Whatever is above it isn't published.
 
 ## 3. Run the tests on the top of the stack
 
 ```bash
-cd ~/repos/laserstorm-force-builder-worktrees/move-release
+cd ~/repos/laserstorm-force-builder-worktrees/undo-weapons
 node --test tools/data_safety.test.js tools/import_identity.test.js tools/release.test.js
 npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install chromium
 node --test --test-concurrency=1 tools/ui.test.js tools/a11y.test.js tools/first_use.test.js
@@ -127,17 +134,17 @@ are read" has to be decided before merging branch 7.
 
 ## 5. Publish: one merge
 
-Merge the **top** branch once. It contains the other fifteen, so users never see a
+Merge the **top** branch once. It contains the other seventeen, so users never see a
 state in between.
 
-1. Push `feat/move-between-groups` and open one pull request from it into `main`.
+1. Push `fix/undo-weapons` and open one pull request from it into `main`.
    Pushing it starts no release and no deployment.
 2. Wait for both jobs of the Tests workflow. It runs for the first time there.
 3. Merge with a merge commit, so that it can be undone in one step. Pages then
    deploys.
 4. Open the live site, reload, and check that your own lists are there.
 
-In smaller steps, `main` may stop after any other branch, but **never after 1, 4, or 10 to 14.**
+In smaller steps, `main` may stop after any other branch, but **never after 1, 4, or 10 to 17.**
 
 ## 6. If something is wrong
 

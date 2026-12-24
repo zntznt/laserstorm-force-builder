@@ -28,6 +28,8 @@ The branches are stacked: each contains the ones above it.
 | 14 | `fix/regroup-units` | Free units can join a battle group that already has some of them |
 | 15 | `fix/undo-from-library` | Corrections to 13: the open form takes a saved unit from the library instead of working it out |
 | 16 | `feat/move-between-groups` | A Move button takes a unit to another battle group with its quantity and transport |
+| 17 | `fix/import-ids` | A file in which two records share an id is refused, or its records are told apart if it is a full backup |
+| 18 | `fix/undo-weapons` | Corrections to 15: undo no longer gives a weapon the trait cost of one that was removed |
 
 **Never merge 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the
@@ -37,11 +39,12 @@ save to the rescue copy.
 Delete, change your mind, type a points target and press Enter twice. (Undo brings
 it back.)
 
-**Never merge 10, 11, 12, 13 or 14 without 15.** On its own, the picker fix in 10 can save a trait
+**Never merge any of 10 to 17 without 18.** On its own, the picker fix in 10 can save a trait
 cost that was just undone, and its comparison tool can call lists the same that it didn't
 compare. On its own, 11 replaces the open unit even when restoring a backup failed, and 12 can
 give an unsaved unit the wrong trait cost after several undos. 13 and 14 can still save
-an undone trait cost, if two units were saved from one form.
+an undone trait cost, if two units were saved from one form. 15, 16 and 17 can save the trait cost of
+a removed weapon on another one, after an undo.
 
 The exact steps are in [REVIEW_SEQUENCE.md](REVIEW_SEQUENCE.md).
 
@@ -155,6 +158,13 @@ Found later, and small:
   is offered back; the next keys go into the new version.
 - A trait's cost changed in another tab doesn't reach an unsaved unit here that has its
   own cost for that trait. In the same tab it does.
+- **Repeated ids.** v1.0.0 could, very rarely, give two records one id, so your own backup
+  is never refused for that. Both records are kept, lists go on using the one they used
+  before, and the preview says so. Any other file is refused if two of its items share an id,
+  and nothing is imported. The exception is two slots of one task force: the
+  battle groups then use the second, as in the published version.
+- "Use this version" after a conflict between two tabs, followed by two undos, can give an
+  unsaved unit the list price of a trait instead of its own cost.
 - `compare_backup.js` treats ids as the app does: always text. The app never makes other
   ids. In a hand-made file with numbers as ids, the app drops the links from armies to
   task forces and from forces to armies. The tool reports that as changed points.
