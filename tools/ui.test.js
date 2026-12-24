@@ -739,6 +739,155 @@ test('undoing the first save of a unit leaves its form as a new unit', async () 
   assert.equal(await page.evaluate(() => state.customUnits.filter(u => u.name === 'Newbies').length), 1);
 });
 
+// Zeal costs this unit 3 on the stand, 4 on weapon 1 and 5 on weapon 2; it lists at 1, then at 2.
+// Another undo in between makes the form depend on the library for what the unit paid.
+async function openWeapons(second = {}) {
+  await openGuards();
+  await page.evaluate(second => { const [w] = state.customUnits[0].weapons; w.traits = [['Zeal', 4, 'x']]; state.customUnits[0].weapons.push({ ...w, traits: [['Zeal', 5, 'x']], ...second }); saveState(); resetBuilder(); }, second);
+  await setTrait('2');
+  await page.evaluate(() => { state.armies[0].name = 'Other'; saveState(); });
+  await undo();
+  await page.evaluate(() => editUnit('custom_1'));
+}
+const allCosts = () => page.evaluate(() => [currentBuilderTraits, ...builderWeapons.map(w => w.traits)].map(l => l.filter(t => t[0] === 'Zeal').map(t => t[1])));
+const libraryCosts = () => page.evaluate(() => { const u = JSON.parse(localStorage.getItem('ls_army_builder')).customUnits.find(u => u.id === 'custom_1'); return [u.standTraits, ...u.weapons.map(w => w.traits)].map(l => l.map(t => t[1])); });
+const repick = async () => {
+  await page.evaluate(() => openTraitPicker('weapon', 0));
+  if (await pick('Zeal').locator('input').isChecked()) await pick('Zeal').locator('input').uncheck();
+  await pick('Zeal').locator('input').check();
+  await page.keyboard.press('Escape');
+};
+for (const [how, second] of [['another', { range: 20 }], ['the same', {}]]) {
+  test(`a weapon keeps its own trait cost on undo when ${how} weapon before it was removed`, async () => {
+    await openWeapons(second);
+    await page.evaluate(() => removeWeapon(0));
+    await undo();
+    assert.deepEqual(await allCosts(), [[3], [5]]);
+    assert.match(await page.textContent('#wtrait-display-0'), /Zeal/);
+    await update();
+    assert.deepEqual(await libraryCosts(), [[3], [5]]);
+  });
+}
+test('a weapon keeps its own trait cost on undo when it was edited too', async () => {
+  await openWeapons();
+  await page.evaluate(() => { removeWeapon(0); builderWeapons[0].range = 30; renderWeaponRows(); calculateBuilder(); });
+  await undo();
+  assert.deepEqual(await allCosts(), [[3], [5]]);
+});
+test('a new weapon does not get the trait cost of a removed one on undo', async () => {
+  await openWeapons();
+  await page.evaluate(() => { removeWeapon(0); removeWeapon(0); addWeaponRow(); });
+  await repick();
+  await undo();
+  assert.deepEqual(await allCosts(), [[3], [1]]);
+});
+test('a weapon is known by its new place once the unit is saved', async () => {
+  await openWeapons();
+  await undo();   // back to the list price of 1
+  await page.evaluate(() => removeWeapon(0));
+  await update();
+  await setTrait('2');
+  await repick();
+  await undo();
+  assert.deepEqual(await allCosts(), [[3], [5]]);
+});
+for (const back of ['before', 'after']) {
+  test(`a unit set aside with a weapon removed keeps its trait costs, brought back ${back} the undo`, async () => {
+    await openWeapons();
+    await page.evaluate(() => { removeWeapon(0); editUnit('custom_2'); });
+    if (back === 'after') await undo();
+    await page.click('[onclick="bringBackUnit()"]');
+    if (back === 'before') await undo();
+    assert.deepEqual(await allCosts(), [[3], [5]]);
+  });
+}
+test('a trait listed twice keeps both costs on undo', async () => {   // only a file can hold that
+  await openWeapons();
+  await undo();
+  await page.evaluate(() => { state.customUnits[0].weapons[0].traits = [['Zeal', 3, 'x'], ['Zeal', 5, 'x']]; saveState(); resetBuilder(); });
+  await setTrait('2');
+  await page.evaluate(() => { state.armies[0].name = 'Other'; saveState(); });
+  await undo();
+  await page.evaluate(() => editUnit('custom_1'));
+  await page.fill('#b-speed', '7');
+  await undo();
+  assert.deepEqual((await allCosts())[1], [3, 5]);
+});
+test('a trait keeps its own cost on undo when another one was added before it', async () => {
+  await openWeapons();
+  await page.evaluate(() => { currentBuilderTraits.unshift(['Stubborn', 1, 'y']); calculateBuilder(); });
+  await undo();
+  assert.deepEqual((await allCosts())[0], [3]);
+});
+test('the weapons on screen follow undo', async () => {
+  await openGuards();
+  await setTrait('2', 'Fervour');
+  assert.match(await page.textContent('#wtrait-display-0'), /Fervour/);
+  await undo();
+  assert.match(await page.textContent('#wtrait-display-0'), /Zeal/);
+});
+test('undo keeps everything a trait entry holds', async () => {
+  await openUnsaved();
+  await page.evaluate(() => { currentBuilderTraits = [['Zeal', 3, 'x', null, { unitTrait: true }]]; calculateBuilder(); });
+  await setTrait('2');
+  await undo();
+  assert.deepEqual(await page.evaluate(() => currentBuilderTraits), [['Zeal', 3, 'x', null, { unitTrait: true }]]);
+});
+const withoutFactions = b => { b.customFactions = []; b.customUnits.forEach(u => { u.faction = ''; }); };
+async function openPactDraft() {   // unsaved, in a faction that is then gone
+  await open(1200, 900, data());
+  await page.fill('#b-name', 'Newbies');
+  await page.selectOption('#b-faction', 'fac_1');
+  await restore(withoutFactions);
+  await page.click('#tab-builder');
+}
+test('No Faction chosen by hand stays when undo brings the old faction back', async () => {
+  await openPactDraft();
+  await page.selectOption('#b-faction', 'swarm');
+  await page.selectOption('#b-faction', '');
+  await undo();
+  assert.equal(await page.inputValue('#b-faction'), '');
+});
+test('a unit set aside while its faction is gone still has it after undo', async () => {
+  await openPactDraft();
+  await page.evaluate(() => editUnit('custom_2'));
+  await undo();
+  await page.click('[onclick="bringBackUnit()"]');
+  assert.equal(await page.inputValue('#b-faction'), 'fac_1');
+});
+test('a faction chosen after a class change is not lost by bringing the old class back', async () => {
+  await openGuards();
+  await page.selectOption('#b-class', 'afv');
+  await page.selectOption('#b-faction', 'swarm');
+  await page.click('[onclick="bringBackUnit()"]');
+  assert.equal(await offered(), true);
+  await page.click('[onclick="bringBackUnit()"]');
+  assert.equal(await page.inputValue('#b-faction'), 'swarm');
+});
+// Brought back first and saved then: the draft must not go over the version that replaced its unit.
+test('a unit set aside is not saved over a restored backup', async () => {
+  await openGuards();
+  await page.fill('#b-speed', '9');
+  await page.evaluate(() => editUnit('custom_2'));
+  await restore(b => { b.customUnits[0].speed = 6; });
+  await page.click('#tab-builder');
+  await page.click('[onclick="bringBackUnit()"]');
+  assert.equal(await page.inputValue('#b-speed'), '9');
+  await update();
+  assert.equal((await guards()).speed, 6);
+});
+test('unsaved work that undo set aside is not saved over what came back', async () => {
+  await openGuards();
+  await page.fill('#b-speed', '8');
+  await update();
+  await page.fill('#b-speed', '9');
+  await undo();
+  await page.click('[onclick="bringBackUnit()"]');
+  assert.equal(await page.inputValue('#b-speed'), '9');
+  await update();
+  assert.equal((await guards()).speed, 4);
+});
+
 // -------------------------------------------------------------- phone cards
 for (const width of [320, 361, 375, 390, 414, 640]) {
   test(`every value on a mechanized card is readable at ${width}px`, async () => {
@@ -800,6 +949,29 @@ for (const [how, add] of [
     assert.deepEqual([(await groups())[1], await deployed()], [[['slot_1', 1]], before]);
   });
 }
+// Drawn once with the change, so whatever the page remembers is about that version
+for (const [what, change] of [
+  ['a unit', () => { state.customUnits[0].name = 'Changed'; }],
+  ['its points', () => { state.customUnits[0].saveNumber = 3; state.customUnits[0].aim = 3; }],
+  ['who is in a group', () => { state.armies[0].battleGroups[0].entries.shift(); }],
+]) {
+  test(`the army page is right again after undoing a change of ${what}`, async () => {
+    await openSplit();
+    const shown = () => page.evaluate(() => [document.getElementById('page-armies').innerText, armyDeployedPoints(state.armies[0]), slotAssignedQty(state.armies[0], 'slot_1'), unitById('custom_1').name]);
+    const was = await shown();
+    await page.evaluate(`(${change})(); saveState(); renderArmyDetail();`);
+    assert.notDeepEqual(await shown(), was);
+    await page.click('#nav-undo-btn');
+    assert.deepEqual(await shown(), was);
+  });
+}
+test('undo goes back 30 changes, the latest ones', async () => {
+  await openSplit();
+  await page.evaluate(() => { for (let i = 1; i <= 35; i++) { state.armies[0].name = 'Change ' + i; saveState(); } });
+  const names = [];
+  while (await page.isVisible('#nav-undo-btn')) { await page.click('#nav-undo-btn'); names.push(await page.evaluate(() => state.armies[0].name)); }
+  assert.deepEqual([names.length, names[0], names.at(-1)], [30, 'Change 34', 'Change 5']);
+});
 test('moving a whole stack to a group that has some of it keeps the points', async () => {
   await openSplit();
   await inGroup('g2', 'openBGTFModal');
@@ -855,6 +1027,7 @@ test('a moved unit joins the same unit with the same transport, and no other', a
   await openFreePick();
   const before = await deployed();
   await page.getByRole('button', { name: 'Move', exact: true }).nth(0).click();
+  assert.match(await page.textContent('#move-title'), /×3$/);
   assert.deepEqual(await page.locator('#move-list [role=button]').evaluateAll(l => l.map(e => e.innerText.replace(/\s+/g, ' '))).then(l => l.map(t => [/^Two|^Three <b>/.exec(t)?.[0], /joins the ×1/.test(t)])), [['Two', true], ['Three <b>', false]]);
   await page.locator('#move-list [role=button]', { hasText: 'Two' }).click();
   assert.deepEqual((await stacks()).slice(0, 2), [[['e2', 2, null]], [['e3', 4, 'std_apc']]]);

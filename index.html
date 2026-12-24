@@ -4074,12 +4074,20 @@ let _keptUnits = [];           // {unit, editing, formId, why}, latest last
 // {edit, was}. A copy has to take that along, also when a unit is set aside.
 const _traitWas = new WeakMap();
 const _likeTrait = (copy, t) => { if(_traitWas.has(t)) _traitWas.set(copy, _traitWas.get(t)); return copy; };
+// Which weapon of the library's unit one in the form is. Its place in the form
+// doesn't tell: weapons before it can be removed. A new weapon has none.
+const _weaponAt = new WeakMap();
 // Read with the class the form was filled for: the select may already show the
 // next one, and the class decides the smallest size.
 const _builderKey = () => JSON.stringify({ ...gatherBuilderUnit(_builderClass), allowedRoles:0 });   // roles follow from the rest
 const _classPart = () => { const { name, description, faction, class:c, allowedRoles, ...rest } = gatherBuilderUnit(_builderClass); return JSON.stringify(rest); };
 const _builderDirty = () => _builderClean !== null && _builderKey() !== _builderClean;
-function _keptEntry(why) { return { unit:gatherBuilderUnit(_builderClass), editing:editingUnitId, formId:_formId, why }; }
+function _keptEntry(why) {
+  const unit = gatherBuilderUnit(_builderClass), sel = document.getElementById("b-faction");
+  unit.faction = sel.value || sel.dataset.gone || "";
+  unit.weapons.forEach((w,i)=>_weaponAt.set(w, _weaponAt.get(builderWeapons[i])));
+  return { unit, editing:editingUnitId, formId:_formId, why };
+}
 function _keepUnit(why) { _keptUnits.push(_keptEntry(why)); _showKeptUnit(); }
 function _showKeptUnit() {
   const kept = _keptUnits.at(-1), more = _keptUnits.length-1;
@@ -4092,8 +4100,8 @@ function bringBackUnit() {
   const { unit, editing, formId } = _keptUnits.pop();
   // To the far end, so pressing the button again walks through all of them
   // - unless it is only what a class change left of this same unit.
-  const form = gatherBuilderUnit(_builderClass);
-  const leftover = formId===_formId && _classPart()===_classDefaults && form.name===unit.name && form.description===unit.description;
+  const form = _keptEntry().unit;
+  const leftover = formId===_formId && _classPart()===_classDefaults && ["name","description","faction"].every(k=>form[k]===unit[k]);
   if(_builderDirty() && !leftover) _keptUnits.unshift(_keptEntry(n=>`You brought back another unit. Not saved yet: ${n}.`));
   _fillBuilder(Object.assign({}, unit, { name:unit.name==="Unnamed Unit" ? "" : unit.name }));
   setEditMode(state.customUnits.find(u=>u.id===editing) || null);
@@ -4106,6 +4114,7 @@ function bringBackUnit() {
 // older draft of it may come back only as a new unit, never over this version.
 function _builderSaved(id) {
   delete document.getElementById("b-faction").dataset.gone;
+  builderWeapons.forEach((w,i)=>_weaponAt.set(w, i));
   _builderClean = _builderKey();
   _keptUnits = _keptUnits.filter(k=>k.formId !== _formId);
   _keptUnits.forEach(k=>{ if(k.editing === id) k.editing = null; });
@@ -4120,12 +4129,12 @@ function _syncBuilder(oldUnits, oldTraits, undone, made) {
   const traitsOf = u => [u.standTraits||[], ...(u.weapons||[]).map(w=>w.traits||[])];
   // All but the traits. Roles are worked out again on every save.
   const rest = u => json({ ...u, allowedRoles:0, standTraits:0, weapons:(u.weapons||[]).map(w=>({ ...w, traits:0 })) });
-  // One trait of a unit, as it should be now. was/now: the same list in the library, before and after.
-  const renew = (t, was, now) => {
+  // One trait of a unit, as it should be now. was/now: the same list in the library, before and after. i: its place in the list.
+  const renew = (t, was, now, i) => {
     const before = undone && _traitWas.get(t);
-    if(before && before.edit===(undone.trait||undone)) return _likeTrait(t.length>3 ? [...[0,1,2].map(i=>before.was[i]), t[3]] : before.was.slice(), before.was);
+    if(before && before.edit===(undone.trait||undone)) return _likeTrait(t.length>3 ? [...[0,1,2].map(i=>before.was[i]), ...t.slice(3)] : before.was.slice(), before.was);
     if(undone?.trait && was && now?.length===was.length) {   // not changed by the user: the library knows
-      const at = was.findIndex(o=>json(o.slice(0,3))===json(t.slice(0,3)));
+      const same = o => o && json(o.slice(0,3))===json(t.slice(0,3)), at = same(was[i]) ? i : was.findIndex(same);
       if(at>=0) return _likeTrait([...now[at].slice(0,3), ...t.slice(3)], t);
     }
     const o = oldTraits.find(o=>traitNameEq(o.name,t[0])), n = o && state.customTraits.find(n=>n.id===o.id);
@@ -4136,7 +4145,10 @@ function _syncBuilder(oldUnits, oldTraits, undone, made) {
   };
   const lists = (u, id) => {
     const [was, now] = pair(id).map(u=>u && traitsOf(u));
-    return traitsOf(u).map((list,i)=>list.map(t=>renew(t, was?.[i], now?.[i])));
+    return traitsOf(u).map((list,i)=>{
+      const at = i ? _weaponAt.get(u.weapons[i-1])+1 : 0;   // the stand's come first
+      return list.map((t,j)=>renew(t, was?.[at], now?.[at], j));
+    });
   };
   const put = (u, lists) => { u.standTraits = lists[0]; (u.weapons||[]).forEach((w,i)=>{ w.traits = lists[i+1]; }); };
   // Can unsaved work on this unit go on, without undoing more than the user asked for?
@@ -4942,6 +4954,7 @@ function pruneTraits(traitArr, traitPool, faction, cls, mobility) {
 function onFactionSelectChange() {
   const sel = document.getElementById("b-faction");
   const newFaction = sel.value;
+  delete sel.dataset.gone;
   builderFactionPrev = newFaction;
   const cls      = document.getElementById("b-class")?.value || "";
   const mobility = document.getElementById("b-mobility")?.value || "";
@@ -5818,7 +5831,11 @@ function _fillBuilder(unit) {
   builderSelectedRole = "unit";
   currentBuilderTraits = (unit.standTraits||[]).slice();
   document.getElementById("b-traits-display").innerHTML = traitTipHTML(currentBuilderTraits, allStandTraits())||"None";
-  builderWeapons = (unit.weapons||[]).map(w=>({...w, traits:(w.traits||[]).slice()}));
+  builderWeapons = (unit.weapons||[]).map((w,i)=>{
+    const copy = {...w, traits:(w.traits||[]).slice()};
+    _weaponAt.set(copy, _weaponAt.has(w) ? _weaponAt.get(w) : i);   // one that was set aside knows
+    return copy;
+  });
   renderWeaponRows();
   calculateBuilder();
 }

@@ -68,7 +68,11 @@ function play([seed, steps]) {
       if (form() !== before) touch(); else touches++;   // off and on again: chosen anew
       closeTraitModal();
     },
-    weapon() { if (R(2) && builderWeapons.length > 1) removeWeapon(R(builderWeapons.length)); else addWeaponRow(); touch(); log.push('weapon'); },
+    weapon() { if (R(2) && builderWeapons.length > 1) removeWeapon(R(builderWeapons.length)); else addWeaponRow(); touched = touched || 'weapons'; touches++; log.push('weapon'); },
+    cut() {   // an undo in between leaves only the library to tell what each weapon paid; too rare by chance
+      OPS.copy(); const e = OPS.undo(); if (e || !state.customUnits.length) return e;
+      OPS.open(); touched = false; OPS.weapon();
+    },
     bringBack() { if (_keptUnits.length) { bringBackUnit(); touch(); log.push('bring back'); } },
     class() { $('b-class').value = any(['inf', 'afv', 'fg']); fire($('b-class'), 'change'); touch(); log.push('class ' + $('b-class').value); },
     reset() { resetBuilder(); log.push('reset'); },
@@ -89,7 +93,7 @@ function play([seed, steps]) {
       change('restore', () => { _pendingImport = { kind: 'full', data: _cleanBundle(JSON.parse(backup)) }; _fullImportArmed = true; doImport(); });
     },
   };
-  const often = ['trait', 'trait', 'trait', 'trait', 'undo', 'undo', 'undo', 'undo', 'type', 'open', 'open', 'save', 'saveNew', 'saveNew', 'pick', 'pick', 'bringBack', 'reset', 'copy', 'remove', 'weapon', 'class'];
+  const often = ['trait', 'trait', 'trait', 'trait', 'undo', 'undo', 'undo', 'undo', 'type', 'open', 'open', 'save', 'saveNew', 'saveNew', 'pick', 'pick', 'bringBack', 'reset', 'copy', 'remove', 'weapon', 'cut', 'cut', 'class'];
   const wrong = () => {
     const u = editingUnitId && state.customUnits.find(u => u.id === editingUnitId), f = gatherBuilderUnit();
     if (editingUnitId && !u) return 'the form edits a unit that is gone';
@@ -99,11 +103,15 @@ function play([seed, steps]) {
       if (state.customFactions.some(x => x.id === u.faction) && f.faction !== u.faction) return 'the form counts as saved, but has another faction';
     }
     if (u && (!_builderDirty() || !touched) && traits(f) !== traits(u)) return `traits nobody touched: ${traits(f)} in the form, ${traits(u)} in the library`;
+    if (u && touched === 'weapons') {   // the ones that are left, by name: new ones have none
+      const own = v => JSON.stringify([v.standTraits, ...f.weapons.filter(w => w.name).map(w => v.weapons.find(o => o.name === w.name)?.traits)]);
+      if (own(f) !== own(u)) return `after a weapon was added or removed: ${own(f)} in the form, ${own(u)} in the library`;
+    }
     for (const t of unsaved) if (f.description !== t && !_keptUnits.some(k => k.unit.description === t) && !state.customUnits.some(u => u.description === t)) return `unsaved work is gone: ${t}`;
   };
   for (let i = 0; i < steps; i++) {
     const id = _formId, op = R(12) ? any(often) : any(['otherTab', 'restore']);
-    const e = OPS[op]() || (_formId !== id && op !== 'bringBack' && (touched = false), wrong());
+    const e = OPS[op]() || (_formId !== id && !['bringBack', 'cut'].includes(op) && (touched = false), wrong());
     if (e) return `step ${i}: ${e}\n  after: ${log.slice(-15).join(', ')}`;
   }
 }
