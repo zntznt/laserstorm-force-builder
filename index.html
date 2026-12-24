@@ -3465,7 +3465,8 @@ const _rootName = v => _lower(String(v||"").trim().replace(_IMPORTED_SUFFIX,""))
 // Content without id, name, key order, empty fields, or anything that has no
 // effect: a unit's old "role", a size that is the class's own, the order of its
 // traits, and what it copies from a trait's definition (only the copied cost and
-// count are used; the trait itself is compared as such).
+// count are used; the trait itself is compared as such). The price is included,
+// so nothing left out here can ever hide a difference in points.
 function _contentKey(item){
   const canon = v => Array.isArray(v) ? v.map(canon)
     : _isObj(v) ? Object.fromEntries(Object.keys(v).sort().map(k=>[k,canon(v[k])])
@@ -3475,6 +3476,8 @@ function _contentKey(item){
   const { id, name, ...rest } = item;
   if(rest.weapons) {
     delete rest.role;
+    rest.price = GAME.cost.unitCost(item).perStand;
+    if(rest.allowedRoles) rest.allowedRoles = rest.allowedRoles.slice().sort();
     if(rest.customSize === CLASS_INFO[rest.class]?.size) delete rest.customSize;
     rest.standTraits = traits(rest.standTraits);
     rest.weapons = rest.weapons.map(w=>Object.assign({},w,{traits:traits(w.traits)}));
@@ -3495,13 +3498,14 @@ function _mergeBundle(bundle){
   const added = {};
   let skipped = 0;
   const notes = new Set(), quote = n => `<strong>${esc(n)}</strong>`;
+  let container = "";   // name of the task force, army or force being linked
   let asides = [];   // notes about the item being linked; dropped if it turns out to be yours already
 
   // Every id your data mentions, even of things you deleted: reusing one would
   // make your own lists point at an imported item.
   const mentioned = new Set();
   (function walk(v){ if(typeof v==="string") mentioned.add(v); else if(v && typeof v==="object") Object.values(v).forEach(walk); })(_DATA_KEYS.map(k=>state[k]));
-  const idTaken = id => mentioned.has(id) || mentioned.has("custom_"+id);
+  const mentionedId = id => mentioned.has(id) || mentioned.has("custom_"+id);
 
   // Follows a reference. One the file doesn't explain can only mean yours.
   const remapper = (map, mine) => id => {
@@ -3514,7 +3518,7 @@ function _mergeBundle(bundle){
   // relink(item) returns the fields that refer to other items, already remapped.
   // scope(item) narrows which of your items can be the same one or be in the way.
   const mergeLibrary = (cat, label, prefix, relink, { scope=()=>"", nameTaken=()=>false, onNamed=()=>{} }={}) => {
-    const list = state[cat], mine = list.slice(), fileIds = new Set(d[cat].map(x=>x.id)), newIds = new Set();
+    const list = state[cat], mine = list.slice(), fileIds = new Set(d[cat].map(x=>x.id)), claimed = new Set();
     const used = new Set([...list, ...d[cat]].map(x=>_lower(x.name)));
     const map = new Map(), isFaction = cat==="customFactions";
     // Yours by name, ignoring the suffix, so each import only looks at namesakes
@@ -3528,7 +3532,9 @@ function _mergeBundle(bundle){
       const twins = rivals.filter(x=>_contentKey(x)===content), byId = rivals.find(x=>x.id===src.id);
       let keep;
       if(isFaction) {
-        keep = byId || twins.find(x=>!fileIds.has(x.id));
+        const free = twins.filter(x=>!fileIds.has(x.id) && !claimed.has(x.id));
+        keep = byId || free.find(x=>x.name===item.name) || free[0];
+        if(keep) claimed.add(keep.id);
         if(byId && !twins.includes(byId)) notes.add(`Faction ${quote(item.name)} looks or is described differently in the file. It is the same faction, so the app kept yours.`);
         else if(keep && !byId) notes.add(`Faction ${quote(item.name)} was taken to be your ${quote(keep.name)}, because name and look match. If it isn't, undo the import and rename yours first.`);
       } else keep = twins.find(x=>x===byId) || twins.find(x=>x.name===item.name) || twins[0];
@@ -3547,8 +3553,13 @@ function _mergeBundle(bundle){
         const renamed = mine.find(x=>x.id===src.id);
         if(renamed) notes.add(`Faction ${quote(item.name)} may be your ${quote(renamed.name)} under another name. It was added separately${along}.`);
       }
-      if(!safeImportId(item.id) || idTaken(item.id) || newIds.has(item.id)) item.id = prefix+uid();
-      list.push(item); newIds.add(item.id); map.set(src.id,item.id); added[cat]++; onNamed(src, item.name);
+      const held = list.some(x=>x.id===item.id);
+      // The same id is the same faction, so one you deleted may come back as itself
+      if(!safeImportId(item.id) || held || (!isFaction && mentionedId(item.id))) {
+        if(!held && mentionedId(item.id)) notes.add(`Something of yours still refers to a deleted item that may be ${quote(item.name)}. The imported one was not connected to it.`);
+        item.id = prefix+uid();
+      }
+      list.push(item); map.set(src.id,item.id); added[cat]++; onNamed(src, item.name);
     });
     return remapper(map, mine);
   };
@@ -3556,7 +3567,7 @@ function _mergeBundle(bundle){
     const map = new Map(), mine = state[cat].slice();
     added[cat] = d[cat].length;
     d[cat].forEach(src=>{
-      asides = [];
+      asides = []; container = src.name;
       const id = prefix+uid(); map.set(src.id,id);
       state[cat].push(Object.assign({}, src, relink(src), {id}));
       asides.forEach(n=>notes.add(n));
@@ -3573,10 +3584,11 @@ function _mergeBundle(bundle){
   const describes = (t, copy) => t.cost===copy[1] && (!copy[2] || copy[2]===t.description);
   // Traits your units have but nothing describes. A new trait of that name would
   // apply to them, which is right only if it matches what they were saved with.
-  const orphans = new Map();
+  const orphans = new Map();   // name -> [{kind, copy}]
+  const orphansFor = t => (orphans.get(_lower(t.name))||[]).filter(o=>t.type===o.kind || t.type==="both");
   state.customUnits.forEach(u=>[["stand",u.standTraits],...u.weapons.map(w=>["weapon",w.traits])].forEach(([kind,list])=>list.forEach(t=>{
     if(findTraitEntry(stock[kind],t[0]) || myTraits.some(x=>traitNameEq(x.name,t[0]))) return;
-    const k = _lower(t[0]); if(!orphans.has(k)) orphans.set(k,[]); orphans.get(k).push(t);
+    const k = _lower(t[0]); if(!orphans.has(k)) orphans.set(k,[]); orphans.get(k).push({ kind, copy:t });
   })));
   mergeLibrary("customTraits","Trait","", t=>({
     faction: fac(t.faction),
@@ -3584,9 +3596,9 @@ function _mergeBundle(bundle){
   }), {
     // Traits go by name alone, so a name must be free everywhere
     nameTaken: t => !!findTraitEntry(STAND_TRAITS,t.name) || !!findTraitEntry(WEAPON_TRAITS,t.name)
-      || state.customTraits.some(x=>traitNameEq(x.name,t.name)) || (orphans.get(_lower(t.name))||[]).some(copy=>!describes(t,copy)),
+      || state.customTraits.some(x=>traitNameEq(x.name,t.name)) || orphansFor(t).some(o=>!describes(t,o.copy)),
     onNamed: (src,name) => {
-      if(orphans.has(_lower(name))) notes.add(`Units of yours have the trait ${quote(name)}, which nothing described until now. The file's description fits, so it applies to them too.`);
+      if(orphansFor({ name, type:src.type }).length) notes.add(`Units of yours have the trait ${quote(name)}, which nothing described until now. The one in the file has the same name and cost, so it applies to them too.`);
       ["stand","weapon"].forEach(k=>{
         if((src.type===k || src.type==="both") && !fileTraits[k].has(_lower(src.name))) fileTraits[k].set(_lower(src.name), { src, name });
       });
@@ -3602,14 +3614,22 @@ function _mergeBundle(bundle){
       asides.push(own ? `Imported units have the trait ${quote(t[0])}, which the file doesn't describe. Yours of that name applies to them.`
                       : `Imported units have the trait ${quote(t[0])}, which neither the file nor your collection describes.`);
     }
-    if(typeof copy[3]==="string") copy[3] = fac(copy[3]);   // a saved trait carries its faction's id
+    // A saved trait carries its faction's id. Nothing uses it and it can be out of
+    // date, so it follows along without a note.
+    if(typeof copy[3]==="string") { const n = asides.length; copy[3] = fac(copy[3]); asides.length = n; }
     return copy;
   });
-  const unit = mergeLibrary("customUnits","Unit","custom_", u=>({
+  const unitRef = mergeLibrary("customUnits","Unit","custom_", u=>({
     faction: fac(u.faction),
     standTraits: relinkTraits(u.standTraits,"stand"),
     weapons: u.weapons.map(w=>Object.assign({},w,{ traits:relinkTraits(w.traits,"weapon") }))
   }), { scope: u=>_lower(u.faction) });
+  const known = new Set([...BUILTIN_UNITS, ...state.customUnits].map(u=>u.id));
+  const unit = id => {
+    const found = unitRef(id);
+    if(found && !known.has(found)) asides.push(`${quote(container)} is missing a unit: it is in neither the file nor your collection.`);
+    return found;
+  };
 
   const tfType = mergeLibrary("customTFTypes","Task force type","ctft_");
   const asset = mergeLibrary("customTacticalAssets","Tactical asset","", a=>({ faction: fac(a.faction) }));

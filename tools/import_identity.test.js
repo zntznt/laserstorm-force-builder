@@ -469,3 +469,63 @@ test('the preview names the faction and type from the file, not mine with the sa
   app.paste('taskforce', file('taskforce'));
   assert.match(app.el('import-tf-preview').innerHTML, /Zog&#39;s &lt;Own&gt;/);
 });
+
+// ------------------------------------------------ third review
+test('units that cost different points are never the same unit', () => {
+  // The points engine reads these two in order, so swapping them changes the price
+  const gun = (id, traits) => ({ ...sample().customUnits[0], id, faction: '', standTraits: [], weapons: [{ name: 'Gun', mode: 'ai', type: 'p', range: 2, shots: 3, impact: 1, traits }] });
+  const a = gun('custom_a', [['Rapid Fire', 0], ['Burst', 0]]), b = gun('custom_b', [['Burst', 0], ['Rapid Fire', 0]]);
+  const app = withData({ customUnits: [a] });
+  const price = u => app.run(`GAME.cost.unitCost(${JSON.stringify(u)}).perStand`);
+  assert.notEqual(price(a), price(b));
+  app.importFile('selection', { customUnits: [b] });
+  assert.deepEqual(app.disk().customUnits.map(price), [price(a), price(b)]);
+});
+test('two look-alike factions in a file are not both taken for my one', () => {
+  const app = withData({ customFactions: [plain('fac_1', 'Rebels')] });
+  app.importFile('selection', { customFactions: [plain('fac_a', 'Rebels'), plain('fac_b', 'Rebels')], customUnits: [guard('custom_1', 'fac_a', 4), guard('custom_2', 'fac_b', 9)] });
+  const [x, y] = app.disk().customUnits;
+  assert.notEqual(x.faction, y.faction);
+  assert.equal(app.disk().customFactions.length, 2);
+});
+test('of two look-alikes of mine, the one with the exact name is taken', () => {
+  const app = withData({ customFactions: [plain('fac_1', 'Rebels (imported)'), plain('fac_2', 'Rebels')] });
+  app.importFile('faction', { customFactions: [plain('fac_7', 'Rebels')], customUnits: [guard('custom_1', 'fac_7', 4)] });
+  assert.equal(app.disk().customUnits[0].faction, 'fac_2');
+});
+test('a faction that was deleted and imported again is still recognised after a recolour', () => {
+  const app = withData({ tfTemplates: [{ id: 'tft_1', name: 'T', tfType: 'infantry', faction: 'fac_1', units: [] }] });
+  for (const color of ['#000001', '#000002', '#000003']) {
+    withUndoClosed(app);
+    app.importFile('faction', { customFactions: [plain('fac_1', 'Rebels', { color })], customUnits: [guard('custom_1', 'fac_1', 4)] });
+  }
+  assert.deepEqual(sizes(app), [1, 1, 0]);
+});
+test('the user is told when an import is not connected to something they deleted', () => {
+  const app = withData({ tfTemplates: [{ id: 'tft_1', name: 'T', tfType: 'infantry', units: [{ unitId: 'custom_1', role: 'core', unitType: 'unit', quantity: 1 }] }] });
+  app.importFile('selection', { customUnits: [guard('custom_1', '', 4)] });
+  assert.match(notes(app), /Guards.*not connected/s);
+});
+test('a weapon trait does not claim to describe a stand trait of mine', () => {
+  const app = withData({ customUnits: [{ ...sample().customUnits[1], standTraits: [['Lost Lore', 2]] }] });
+  app.importFile('selection', { customTraits: [{ id: 't9', name: 'Lost Lore', cost: 2, description: 'x', type: 'weapon', reqs: [] }] });
+  assert.ok(!notesShown(app));
+});
+test('an outdated faction id inside a saved trait is not reported as a reference', () => {
+  const app = withData({ customFactions: [plain('fac_9', 'Swamp')] });
+  app.importFile('selection', { customUnits: [{ ...guard('custom_1', '', 4), standTraits: [['Stubborn', 1, 'x', 'fac_9']] }] });
+  assert.ok(!notesShown(app));
+});
+test('a unit that is in neither the file nor the collection is reported', () => {
+  const app = boot();
+  app.importFile('taskforce', { taskForce: force('custom_gone', '') });
+  assert.match(notes(app), /TF.*unit/s);
+  withUndoClosed(app);
+  app.importFile('taskforce', { taskForce: force('std_reg_inf', '') });
+  assert.ok(!notesShown(app));
+});
+test('the order of allowed roles does not matter', () => {
+  const app = withData({ customUnits: [{ ...guard('custom_1', '', 4), allowedRoles: ['hero', 'command'] }] });
+  app.importFile('selection', { customUnits: [{ ...guard('custom_1', '', 4), allowedRoles: ['command', 'hero'] }] });
+  assert.equal(app.disk().customUnits.length, 1);
+});
