@@ -72,6 +72,8 @@ experience:
   `#rescue-banner` stays up until the user discards it.
 - `_atomicImport()` wraps every importer: any throw restores memory, the stored
   save, the undo history and the backup reminder.
+- A `storage` listener reloads state when another tab saves, and clears this
+  tab's undo stack so it can't undo the other tab's work.
 - `loadState()` runs migrations on load (legacy trait formats, BG entry
   ids, emoji→FontAwesome icon names, etc.). When changing a data shape,
   add a migration here rather than breaking old saves.

@@ -10125,6 +10125,17 @@ document.addEventListener("mousedown", function(e) {
   if(pop && pop.style.display !== "none" && !pop.contains(e.target)) closeLibQuickAddPopover();
 });
 
+// Another tab saved: take its data, or this tab's next save would erase it.
+// Undo steps from before that point would erase it too, so they are dropped.
+window.addEventListener("storage", function(e) {
+  if(e.key !== "ls_army_builder" || !e.newValue) return;
+  loadState();
+  _undoStack.length = 0;
+  _updateUndoBtn();
+  _rerenderCurrentPage();
+  showToast("Updated with changes from another tab");
+});
+
 // Keyboard shortcuts
 document.addEventListener("keydown", function(e) {
   // ESC closes quick-add popover

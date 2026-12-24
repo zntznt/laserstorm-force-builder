@@ -281,3 +281,40 @@ test('undoing back to a poisoned save cleans it too', () => {
   app.renderEverything();
   assertInert(app.html, 'undo');
 });
+
+// ---------------------------------------------------------------- two tabs
+// The browser fires "storage" in every tab except the one that wrote.
+function twoTabs() {
+  const store = {}, a = boot(store), b = boot(store);
+  const save = (from, to, name) => {
+    from.run(`state.customFactions.push({id:'fac_'+uid(),name:'${name}',icon:'flag',color:'#111111'}); saveState();`);
+    to.listeners.storage?.({ key: KEY, newValue: store[KEY] });
+  };
+  return { store, a, b, save, names: app => app.disk().customFactions.map(f => f.name) };
+}
+test('two tabs keep each other\'s work', () => {
+  const { a, b, save, names } = twoTabs();
+  save(a, b, 'from A'); save(b, a, 'from B'); save(a, b, 'from A again');
+  assert.deepEqual(names(a), ['from A', 'from B', 'from A again']);
+});
+test('undo in one tab cannot erase what another tab saved since', () => {
+  const { a, b, save, names } = twoTabs();
+  save(b, a, 'mine'); save(a, b, 'theirs');
+  b.run('undoState()');
+  assert.deepEqual(names(b), ['mine', 'theirs']);
+});
+test('a tab reacting to another tab does not write, so they cannot ping-pong', () => {
+  const { store, a, b, save } = twoTabs();
+  save(a, b, 'x');
+  const before = { ...store };
+  b.listeners.storage?.({ key: KEY, newValue: store[KEY] });
+  assert.deepEqual({ ...store }, before);
+});
+test('changes to unrelated keys, or a cleared save, leave the open tab alone', () => {
+  const { a, b, save } = twoTabs();
+  save(a, b, 'x');
+  a.listeners.storage?.({ key: 'other', newValue: '1' });
+  a.listeners.storage?.({ key: KEY, newValue: null });
+  assert.equal(a.state().customFactions.length, 1);
+  assert.ok(a.run('_undoStack.length') > 0);
+});
