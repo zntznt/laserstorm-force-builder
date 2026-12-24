@@ -4345,13 +4345,15 @@ function applyTraitsLive() {
   });
   toDrop.forEach(key => { checkedKeys.delete(key); traitPickerStepperCounts[key] = 0; });
 
-  const selected = Object.entries(traits).filter(([key,val]) => checkedKeys.has(key) && !traitIsStackable(val)).map(([,val]) => val);
+  // A unit from a file may have its own cost for a trait: picking another one mustn't change it
+  const priced = val => { const own = (current||[]).find(t=>traitNameEq(t[0],val[0])); return own ? [val[0],own[1],...val.slice(2)] : val; };
+  const selected = Object.entries(traits).filter(([key,val]) => checkedKeys.has(key) && !traitIsStackable(val)).map(([,val]) => priced(val));
   const removed = new Set([...checkboxes].filter(cb=>!cb.checked).map(cb=>cb.value));
   selected.push(...(current||[]).filter(t=>!findTraitEntry(traits,t[0]) && !removed.has("?"+t[0])));
   Object.entries(traits).forEach(([key,val]) => {
     if(!traitIsStackable(val)) return;
     const count = traitPickerStepperCounts[key]||0;
-    if(count>0 && checkedKeys.has(key)) selected.push([val[0],val[1],val[2],count]);
+    if(count>0 && checkedKeys.has(key)) selected.push([...priced(val).slice(0,3),count]);
   });
   if(traitPickerTarget==="stand") {
     currentBuilderTraits = selected;

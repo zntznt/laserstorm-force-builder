@@ -151,6 +151,25 @@ test('a unit that came with another cost for a trait keeps it until that cost is
   await enterCost('2');
   assert.deepEqual(await read(), [['Fervour', 2, 'new'], 30, ['Fervour', 2, 'new']]);
 });
+test('picking another trait keeps the costs a unit came with', async () => {
+  const d = data();
+  const trait = (id, name, o) => ({ id, name, cost: 1, description: 'x', type: 'both', reqs: [], stackable: false, ...o });
+  d.customTraits = [trait('t1', 'Zeal'), trait('t2', 'Pile', { stackable: true, stackCap: 5 })];
+  d.customUnits[0].standTraits = [['Zeal', 3, 'x'], ['Pile', 2, 'x', 3]];
+  d.customUnits[0].weapons = [{ name: '', mode: 'gp', type: 'p', range: 10, shots: 2, impact: 1, traits: [['Zeal', 4, 'x'], ['Pile', 2, 'x', 2]] }];
+  await open(1200, 900, d);
+  const costs = w => page.evaluate(w => Object.fromEntries((w ? builderWeapons[0].traits : currentBuilderTraits).map(t => [t[0], [t[1], t[3] ?? null]])), w);
+  await page.evaluate(() => { editUnit('custom_1'); openTraitPicker('stand'); });
+  await pick('Stubborn').locator('input').check();
+  assert.deepEqual(await costs(false), { Zeal: [3, null], Pile: [2, 3], Stubborn: [1, null] });
+  await pick('Zeal').locator('input').uncheck();
+  await pick('Zeal').locator('input').check();   // chosen anew: at the trait's own cost
+  assert.deepEqual((await costs(false)).Zeal, [1, null]);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => openTraitPicker('weapon', 0));
+  await pick('Frag').locator('input').check();
+  assert.deepEqual(await costs(true), { Zeal: [4, null], Pile: [2, 2], Frag: [0, null] });
+});
 test('a trait from a file without a cost can still be edited', async () => {
   await editZeal(undefined);
   assert.equal(await page.inputValue(COST), '0');
