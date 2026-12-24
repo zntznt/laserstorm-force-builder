@@ -24,6 +24,7 @@ The branches are stacked: each contains the ones above it.
 | 10 | `fix/final-review` | Picking a trait no longer changes the costs a unit came with; a tool that compares your own lists with the published version |
 | 11 | `fix/stale-builder` | Update Unit no longer saves an old version over what undo, a restored backup or another tab put there; corrections to 10 |
 | 12 | `fix/draft-costs` | Corrections to 11 from an independent review; undo gives an unsaved unit its own trait costs back |
+| 13 | `fix/trait-undo` | Corrections to 12 from the next review: undo restores exactly what a trait edit changed on each unit |
 
 **Never merge 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the
@@ -33,9 +34,10 @@ save to the rescue copy.
 Delete, change your mind, type a points target and press Enter twice. (Undo brings
 it back.)
 
-**Never merge 10 or 11 without 12.** On its own, the picker fix in 10 can save a trait
+**Never merge 10, 11 or 12 without 13.** On its own, the picker fix in 10 can save a trait
 cost that was just undone, and its comparison tool can call lists the same that it didn't
-compare. On its own, 11 replaces the open unit even when restoring a backup failed.
+compare. On its own, 11 replaces the open unit even when restoring a backup failed, and 12 can
+give an unsaved unit the wrong trait cost after several undos.
 
 The exact steps are in [REVIEW_SEQUENCE.md](REVIEW_SEQUENCE.md).
 
@@ -144,6 +146,8 @@ Found later, and small:
   as unsaved work, so opening another unit drops it.
 - If another tab changes the open unit while you type in it, what was typed until then
   is offered back; the next keys go into the new version.
+- A trait's cost changed in another tab doesn't reach an unsaved unit here that has its
+  own cost for that trait. In the same tab it does.
 - `compare_backup.js` treats ids as the app does: always text. The app never makes other
   ids. In a hand-made file with numbers as ids, the app drops the links from armies to
   task forces and from forces to armies. The tool reports that as changed points.
