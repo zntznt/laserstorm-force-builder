@@ -376,6 +376,10 @@ label .trait-edit-btn{margin-left:6px}
 .stat-dice{font-size:12px;color:var(--text-muted);font-weight:700;flex-shrink:0}
 .stand-stats-grid .stat-block{background:var(--surface-page);border-color:var(--border-default)}
 .stand-stats-grid .stat-block input[type=number],.stand-stats-grid .stat-block select{background:var(--surface-card);border-color:var(--border-subtle)}
+/* Firefox always draws arrows in number fields, and here they covered the digits.
+   Chrome shows them only on hover. The arrow keys work either way. */
+#page-builder input[type=number]{-moz-appearance:textfield}
+.stand-stats-grid input[type=number]{padding-left:1px;padding-right:1px}
 .stand-stats-grid .stat-label{color:var(--text-muted)}
 .stand-stats-grid .stat-sfx,.stand-stats-grid .stat-dice{color:var(--text-dim)}
 .cp-tag b{color:var(--text-secondary);font-weight:bold}
@@ -1484,7 +1488,8 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
         </div>
         <div class="form-group" style="flex:0 0 80px">
           <label>Cost (pts)</label>
-          <input type="number" id="ct-cost" value="1" min="-5" max="20" step="0.5" style="width:100%">
+          <input type="number" id="ct-cost" value="1" min="-5" max="20" step="0.5" style="width:100%" oninput="clearFieldErr('ct-cost')">
+          <span class="field-error" id="ct-cost-err"></span>
         </div>
       </div>
       <div class="form-group" style="margin-bottom:12px">
@@ -5084,7 +5089,7 @@ function setCustomTraitReqPills(reqs) {
 
 function openCustomTraitModal() {
   editingCustomTraitId = null;
-  clearFieldErr("ct-name");
+  clearFieldErr("ct-name"); clearFieldErr("ct-cost");
   document.getElementById("ct-name").value = "";
   document.getElementById("ct-cost").value = "1";
   document.getElementById("ct-type").value = "stand";
@@ -5131,6 +5136,7 @@ function editCustomTrait(id) {
   editingCustomTraitId = id;
   document.getElementById("ct-name").value = t.name;
   document.getElementById("ct-cost").value = t.cost;
+  clearFieldErr("ct-cost");
   // Traits for both can come from a shared file; the form offers it only for those
   const typeEl = document.getElementById("ct-type");
   if(t.type==="both" && ![...typeEl.options].some(o=>o.value==="both")) typeEl.add(new Option("Stand and Weapon","both"));
@@ -5154,7 +5160,7 @@ function editCustomTrait(id) {
 
 function cancelEditCustomTrait() {
   editingCustomTraitId = null;
-  clearFieldErr("ct-name");
+  clearFieldErr("ct-name"); clearFieldErr("ct-cost");
   document.getElementById("ct-name").value = "";
   document.getElementById("ct-cost").value = "1";
   document.getElementById("ct-type").value = "stand";
@@ -5206,6 +5212,7 @@ function saveCustomTrait() {
     findTraitEntry(STAND_TRAITS, name) || findTraitEntry(WEAPON_TRAITS, name) ||
     (state.customTraits||[]).some(t => t.id!==editingCustomTraitId && traitNameEq(t.name, name));
   if(clash) { showFieldErr("ct-name","A trait with this name already exists."); return; }
+  if(document.getElementById("ct-cost").validity.badInput) { showFieldErr("ct-cost","Enter a number, like 0.5."); return; }
   const cost = parseFloat(document.getElementById("ct-cost").value)||0;
   const type = document.getElementById("ct-type").value;
   const description = document.getElementById("ct-description").value.trim();
@@ -5247,7 +5254,7 @@ function saveCustomTrait() {
   }
   saveState();
   renderCustomTraitList();
-  clearFieldErr("ct-name");
+  clearFieldErr("ct-name"); clearFieldErr("ct-cost");
   document.getElementById("ct-name").value = "";
   document.getElementById("ct-cost").value = "1";
   document.getElementById("ct-type").value = "stand";
@@ -9390,7 +9397,8 @@ function setArmyPtsLimit(armyId, rawVal) {
   const army = state.armies.find(a => a.id === armyId);
   if (!army) return;
   const n = parseInt(rawVal, 10);
-  army.pointsLimit = (!isNaN(n) && n > 0) ? n : null;
+  // Text the browser can't read also arrives as "": keep the saved target then.
+  if (!document.getElementById("army-pts-target").validity.badInput) army.pointsLimit = (!isNaN(n) && n > 0) ? n : null;
   saveState();
   _afterPress(()=>{ renderArmyList(); renderArmyDetail(); }, document.getElementById("army-pts-target"));
 }
@@ -10642,6 +10650,17 @@ document.addEventListener("click", function(e) {
 document.addEventListener("mousedown", function(e) {
   const pop = document.getElementById("lib-quick-add-popover");
   if(pop && pop.style.display !== "none" && !pop.contains(e.target)) closeLibQuickAddPopover();
+});
+
+// Firefox lets letters, commas and spaces into a number field, then reports the
+// field as empty. Chrome refuses most of them as they are typed; do the same.
+document.addEventListener("beforeinput", e => {
+  const el = e.target;
+  if (el.type !== "number" || !e.data) return;
+  const data = e.data.replace(el.min < 0 ? /[^\d.,-]/g : /[^\d.]/g, "");   // only a trait's cost can be negative
+  if (data === e.data) return;
+  e.preventDefault();
+  if (data) document.execCommand("insertText", false, data);   // the rest of a paste
 });
 
 window.addEventListener("beforeunload", function(e) { if(_unsavedJSON || _builderDirty() || _keptUnits.length) { e.preventDefault(); e.returnValue = ""; } });
