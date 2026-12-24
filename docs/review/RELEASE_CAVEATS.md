@@ -3,9 +3,12 @@
 What to know before releasing the 2026-12 work. None of it has been merged,
 pushed or released.
 
-## Order
+## Merging is releasing
 
-The branches are stacked. Review and merge them in this order:
+GitHub Pages serves the root of `main`, so **a merge to `main` is live for users
+within minutes**. The GitHub release with its download is a separate, later step.
+
+The branches are stacked: each contains the ones above it.
 
 | | Branch | Contains |
 |---|---|---|
@@ -13,10 +16,13 @@ The branches are stacked. Review and merge them in this order:
 | 2 | `fix/save-and-access` | Full storage, backups, keyboard use, dialogs, phone cards |
 | 3 | `fix/import-identity` | Same-named items are no longer swapped on import |
 | 4 | `fix/accessibility` | Names, contrast, touch targets, status messages, unfinished units, file upload on every import |
+| 5 | `fix/release-readiness` | Release workflow, tests in CI, corrected docs. No change to the app |
 
-**Never release 1 without 2.** On its own, 1 can take a healthy older save for a
+**Never merge 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the
 save to the rescue copy.
+
+The exact steps are in [REVIEW_SEQUENCE.md](REVIEW_SEQUENCE.md).
 
 ## Put in the release notes
 
@@ -51,17 +57,23 @@ changed.
   to the guide.
 - **After a reload** the app opens an empty Unit Builder, not the list you were on.
 
-## Before releasing
+## Before a GitHub release
 
-- The release workflow still fetches `laserstorm-force-builder.html`, which no
-  longer exists (issue #9). A release would fail until that is fixed.
-- README and CLAUDE.md still mention `army-builder.html` in places (issue #10).
-- The tests don't run in CI yet (issue #11).
+- **The request still says v1.0.0**, which exists, so the workflow would stop
+  without doing anything. A release needs a new tag.
+- **The notes are the first release's** ("First release of the ..."). They need new
+  text, which is the owner's to write. The points above belong in it.
+- **Any pushed branch** that changes `.github/release-request.json` starts a
+  release of whatever is on `main`. Whether to limit that to `main` is the
+  owner's choice.
 - Not tested: Safari, Firefox, real phones, real screen readers, a printer. With
   a screen reader, check whether "Confirm: ..." and import results are read twice:
   the app announces them, and some readers also read the changed or focused text.
-- `tools/golden_master.js` passes the wrong argument to `slotPointValue`, so its
-  `slotValues` are always 0 and would miss a change there.
+- `tools/render_master.js` isn't part of CI: its output changes with every
+  intended change to a card, so it stays a tool for comparing before and after.
+
+Fixed on branch 5: the release workflow fetched a file renamed in June (#9), docs
+and `build_assets.py` named old files (#10), and nothing ran in CI (#11).
 
 Points and rules that are still undecided: see
 [OPEN_RULES_QUESTIONS.md](OPEN_RULES_QUESTIONS.md).
