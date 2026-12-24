@@ -3407,7 +3407,11 @@ function doImport(){
     }
   }
   try {
-    if(payload.kind==="full") _atomicImport(()=>importFull(payload.data, payload.exportedAt));
+    if(payload.kind==="full") {
+      const { customUnits, customTraits } = state;
+      _atomicImport(()=>importFull(payload.data, payload.exportedAt));
+      _syncBuilder(customUnits, customTraits);
+    }
     else if(payload.kind==="selection") _atomicImport(()=>importSelection(payload.data));
     else _atomicImport(()=>importFaction(payload.data));
     document.getElementById("data-import-msg").focus();   // the button just used is disabled or gone
@@ -3419,7 +3423,7 @@ function doImport(){
 
 let _beforeRestore = null;   // backup record to return to if the restore is undone
 function importFull(d, exportedAt){
-  const record = _loadBackupMeta(), { customUnits, customTraits } = state;
+  const record = _loadBackupMeta();
   _DATA_KEYS.forEach(k=>{ state[k] = d[k] || []; });
   // A backup may come from an older app version - run the same migrations a
   // legacy localStorage save would get, so the shape is current before saving.
@@ -3429,7 +3433,6 @@ function importFull(d, exportedAt){
   _markBackedUp(Date.parse(exportedAt) || null);   // what's here now is that file, as old as it is
   renderDataPage();
   _dataMsg("data-import-msg","success","Full backup imported. All data replaced.");
-  _syncBuilder(customUnits, customTraits);
 }
 
 function importFaction(d){
@@ -4020,12 +4023,12 @@ function setEditMode(unit) {
 let _builderClean = null;      // the form as last opened, saved or reset
 let _classDefaults = null;     // what the class itself filled in
 let _builderClass = "inf";     // class before the select changed
-let _formId = 0;               // one per unit worked on; a class change stays with it
+let _formId = "";              // one per unit worked on; a class change stays with it
 let _keptUnits = [];           // {unit, editing, formId, why}, latest last
 const _ownCosts = [];          // {step, id, costs}: what unsaved units paid for a trait before its cost was changed, by undo step
 // Read with the class the form was filled for: the select may already show the
 // next one, and the class decides the smallest size.
-const _builderKey = () => JSON.stringify(gatherBuilderUnit(_builderClass));
+const _builderKey = () => JSON.stringify({ ...gatherBuilderUnit(_builderClass), allowedRoles:0 });   // roles follow from the rest
 const _classPart = () => { const { name, description, faction, class:c, allowedRoles, ...rest } = gatherBuilderUnit(_builderClass); return JSON.stringify(rest); };
 const _builderDirty = () => _builderClean !== null && _builderKey() !== _builderClean;
 function _keptEntry(why) { return { unit:gatherBuilderUnit(_builderClass), editing:editingUnitId, formId:_formId, why }; }
@@ -4074,12 +4077,13 @@ function _syncBuilder(oldUnits, oldTraits, undone) {
   const moved = id => {
     const key = u => u && JSON.stringify({ ...u, allowedRoles:0 });   // roles are worked out again on every save
     const was = oldUnits.find(u=>u.id===id), now = key(state.customUnits.find(u=>u.id===id));
-    return now !== key(was) && !(was && now === key(renewed(was)));
+    return now !== key(was && renewed(was));
   };
   currentBuilderTraits = list(currentBuilderTraits, "form"+_formId);
+  const weapons = JSON.stringify(builderWeapons);
   builderWeapons.forEach(w=>{ w.traits = list(w.traits, w); });
   document.getElementById("b-traits-display").innerHTML = traitTipHTML(currentBuilderTraits, allStandTraits())||"None";
-  renderWeaponRows();
+  if(JSON.stringify(builderWeapons)!==weapons) renderWeaponRows();   // someone may be typing in one
   calculateBuilder();
   if(clean) _builderClean = _builderKey();
   // An older draft may come back only as a new unit, as after a save
@@ -4093,7 +4097,8 @@ function _syncBuilder(oldUnits, oldTraits, undone) {
   if(unit) {
     if(!clean) { _keepUnit(n=>`This unit was changed in the library. Not saved: ${n}.`); _keptUnits.at(-1).editing = null; }
     _fillBuilder(unit);
-    _formId++;
+    if(document.getElementById("modal-traits").classList.contains("open")) closeTraitModal();   // it shows the old unit's
+    _formId = uid();
     _builderClean = _builderKey();
   }
   setEditMode(unit);
@@ -4111,7 +4116,7 @@ function resetBuilder() {
   builderWeapons = [];
   setEditMode(null);
   _applyClass();
-  _formId++;
+  _formId = uid();
   _builderClean = _builderKey();
 }
 
@@ -5181,6 +5186,8 @@ function editCustomTrait(id) {
   const t = (state.customTraits||[]).find(t=>t.id===id);
   if(!t) return;
   editingCustomTraitId = id;
+  _editedTrait = JSON.stringify(t);
+  modalMsg("custom-trait-msg", "");
   document.getElementById("ct-name").value = t.name;
   document.getElementById("ct-cost").value = t.cost||0;
   clearFieldErr("ct-name"); clearFieldErr("ct-cost"); clearFieldErr("ct-stackcap");
@@ -5250,7 +5257,15 @@ function renderCustomTraitList() {
     + `</div>`;
 }
 
+let _editedTrait = null;   // the trait in the editor, as it was when opened
 function saveCustomTrait() {
+  const current = editingCustomTraitId && state.customTraits.find(t=>t.id===editingCustomTraitId);
+  if(editingCustomTraitId && JSON.stringify(current)!==_editedTrait) {
+    renderCustomTraitList();
+    modalMsg("custom-trait-msg", current ? "Not saved: this trait was changed in the meantime, in another tab. Press Edit on it again to start from the new version."
+      : "Not saved: this trait was deleted in the meantime, in another tab. Press Cancel to start a new one.");
+    return;
+  }
   const name = document.getElementById("ct-name").value.trim();
   if(!name) { showFieldErr("ct-name","Enter a trait name."); return; }
   // Traits are referenced by name everywhere, so a duplicate name would make
@@ -5261,7 +5276,7 @@ function saveCustomTrait() {
   if(clash) { showFieldErr("ct-name","A trait with this name already exists."); return; }
   // A text field: a number field turns 0,5 into 5 or 0.5, depending on the browser's language
   const costText = document.getElementById("ct-cost").value.trim();
-  const saved = editingCustomTraitId && state.customTraits.find(t=>t.id===editingCustomTraitId)?.cost;
+  const saved = current?.cost;
   const untouched = Number.isFinite(saved) && costText===String(saved);   // one from a file can read 1e-7
   if(costText && !untouched && !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(costText)) { showFieldErr("ct-cost","Enter a number with a dot, like 0.5."); return; }
   if(_unreadable("ct-stackcap")) return;
@@ -5708,7 +5723,7 @@ function editUnit(id) {
   if(_builderDirty()) _keepUnit(n=>`You opened another unit. Not saved: ${n}.`);
   _fillBuilder(unit);
   setEditMode(unit);
-  _formId++;
+  _formId = uid();
   _builderClean = _builderKey();
   showPage("builder");
 }
@@ -5716,8 +5731,7 @@ function _fillBuilder(unit) {
   document.getElementById("b-name").value = unit.name;
   document.getElementById("b-description").value = unit.description || "";
   document.getElementById("b-class").value = unit.class;
-  document.getElementById("b-faction").value = unit.faction||"";
-  builderFactionPrev = unit.faction||"";
+  rebuildFactionSelect(unit.faction||"");   // it may have come with the unit, from a file or another tab
   _applyClass();
   if(unit.customSize) {
     const sizeEl = document.getElementById("b-unit-size");

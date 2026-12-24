@@ -392,6 +392,112 @@ test('a unit set aside gets its own trait costs back', async () => {
   await undo();
   assert.deepEqual(await kept(), [3, 1]);
 });
+// Another tab of the same browser changes the data, and this one has taken it over.
+async function otherTab(change) {
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await other.evaluate(change);
+  await other.close();
+  await page.waitForFunction(() => JSON.stringify(state.customUnits) + JSON.stringify(state.customTraits) + state.armies.length + state.customFactions.length ===
+    (s => JSON.stringify(s.customUnits) + JSON.stringify(s.customTraits) + s.armies.length + s.customFactions.length)(JSON.parse(localStorage.getItem('ls_army_builder'))));
+}
+async function restore(change) {
+  const backup = await page.evaluate(() => JSON.parse(JSON.stringify(state)));
+  change(backup);
+  await page.click('#tab-data');
+  await page.setInputFiles('#import-file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'laserstorm-army-builder', kind: 'full', version: 1, data: backup })) });
+  await page.click('#import-btn:enabled'); await page.click('#import-btn');
+}
+test('a restore that did not fit in storage leaves the open form alone', async () => {
+  await openGuards();
+  const was = await guards();
+  await page.evaluate(() => { const real = Storage.prototype.setItem; window.free = () => { Storage.prototype.setItem = real; }; Storage.prototype.setItem = function (k, v) { if (k === 'ls_army_builder' && v.includes('"speed":9')) throw new DOMException('full', 'QuotaExceededError'); return real.call(this, k, v); }; });
+  await restore(b => { b.customUnits[0].speed = 9; });
+  assert.match(await page.textContent('#data-import-msg'), /nothing was changed/i);
+  await page.evaluate(() => free());
+  await page.click('#tab-builder');
+  assert.equal(await page.inputValue('#b-speed'), '4');
+  await update();
+  assert.deepEqual(await guards(), was);
+});
+test('a saved unit keeps its own trait cost when only the trait comes back', async () => {
+  await openGuards();
+  const was = await guards();
+  await setTrait('3');
+  await undo();
+  await update();
+  assert.deepEqual(await guards(), was);
+  await page.evaluate(() => { state.customTraits[0].cost = 3; saveState(); });
+  await restore(b => { b.customTraits[0].cost = 1; });
+  await page.click('#tab-builder');
+  await update();
+  assert.deepEqual(await guards(), was);
+});
+test('the open unit keeps a faction that this page had not listed yet', async () => {
+  const faction = () => page.evaluate(() => JSON.parse(localStorage.getItem('ls_army_builder')).customUnits[0].faction);
+  await openGuards();
+  await otherTab(() => { state.customFactions.push({ id: 'fac_new', name: 'New', icon: 'flag', color: '#aa5500' }); state.customUnits[0].faction = 'fac_new'; saveState(); });
+  await update();
+  assert.equal(await faction(), 'fac_new');
+  await page.evaluate(() => _atomicImport(() => importSelection({ customFactions: [{ id: 'fac_2', name: 'Second', icon: 'flag', color: '#aa5500' }], customUnits: [{ ...state.customUnits[0], id: 'u9', name: 'Others', faction: 'fac_2' }] })));
+  const others = () => page.evaluate(() => { const u = state.customUnits.find(u => u.name === 'Others'); return [u.id, state.customFactions.find(f => f.id === u.faction)?.name]; });
+  await page.evaluate(id => editUnit(id), (await others())[0]);
+  await update();
+  assert.equal((await others())[1], 'Second');
+});
+test('the trait picker closes when another tab replaces the unit under it', async () => {
+  await openGuards();
+  await page.evaluate(() => openTraitPicker('weapon', 0));
+  await otherTab(() => { state.armies.push({ id: 'a9', name: 'x', bgCount: 1, armyType: 'tf', taskForceIds: [], battleGroups: [] }); saveState(); });
+  assert.equal(await page.isVisible('#modal-traits'), true);   // nothing here changed
+  await otherTab(() => { state.customUnits[0].weapons = []; state.customUnits[0].standTraits = [['Stubborn', 1, 'x']]; saveState(); });
+  assert.equal(await page.isVisible('#modal-traits'), false);
+  await update();
+  assert.deepEqual(await page.evaluate(() => state.customUnits[0].standTraits.map(t => t[0])), ['Stubborn']);
+});
+test('every unit set aside stays until it is dealt with itself', async () => {
+  await open(1200, 900, data());
+  await page.evaluate(() => editUnit('custom_1'));
+  await page.fill('#b-speed', '7');
+  await page.evaluate(() => editUnit('custom_2'));
+  await page.fill('#b-speed', '9');
+  await page.click('[onclick="bringBackUnit()"]');
+  await page.evaluate(() => resetBuilder());
+  await page.fill('#b-name', 'Newbies');
+  await update();
+  assert.deepEqual(await page.evaluate(() => _keptUnits.map(k => k.unit.name).sort()), ['Pact Carrier', 'Pact Rifles']);
+});
+test('typing goes on when another tab saves something else', async () => {
+  await openGuards();
+  await page.click('.weapon-builder input[type=text]');
+  await page.keyboard.type('Plas');
+  await otherTab(() => { state.armies.push({ id: 'a9', name: 'x', bgCount: 1, armyType: 'tf', taskForceIds: [], battleGroups: [] }); saveState(); });
+  await page.keyboard.type('ma gun');
+  assert.equal(await page.evaluate(() => builderWeapons[0].name), 'Plasma gun');
+});
+for (const [what, change, left] of [
+  ['changed', () => { state.customTraits[0].cost = 4; saveState(); }, [4]],
+  ['deleted', () => { state.customTraits = []; saveState(); }, []],
+]) {
+  test(`a trait another tab ${what} is not saved over, and says why`, async () => {
+    await openGuards();
+    await page.evaluate(() => { openCustomTraitModal(); editCustomTrait('t1'); });
+    await page.fill('#ct-description', 'mine');
+    await otherTab(change);
+    await page.click('#ct-save-btn');
+    assert.deepEqual(await page.evaluate(() => state.customTraits.map(t => t.cost)), left);
+    assert.match(await page.textContent('#custom-trait-msg'), new RegExp(`${what} in the meantime`));
+    assert.equal(await page.inputValue('#ct-description'), 'mine');
+  });
+}
+test('undoing a trait requirement does not make an untouched unit count as unsaved', async () => {
+  await openGuards();
+  await page.evaluate(() => { openCustomTraitModal(); editCustomTrait('t1'); setCustomTraitReqPills([{ type: 'role', vals: ['hero'] }]); saveCustomTrait(); closeModal('modal-custom-trait'); });
+  assert.deepEqual(await page.evaluate(() => [state.customTraits[0].reqs.length, _builderDirty()]), [1, false]);
+  await undo();
+  assert.equal(await page.evaluate(() => _builderDirty()), false);
+  assert.equal(await offered(), false);
+});
 test('undoing the first save of a unit leaves its form as a new unit', async () => {
   await openGuards();
   await page.evaluate(() => resetBuilder());
