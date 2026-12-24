@@ -67,7 +67,7 @@ nav{background:var(--surface-nav);border-bottom:2px solid var(--accent);display:
 @media(min-width:1180px) and (max-width:1399px){.nav-brand{font-size:19px;letter-spacing:.5px;padding:10px 8px 10px 14px}.nav-tab{padding:10px 6px;font-size:11px;letter-spacing:0}}
 .page{display:none;padding:20px;max-width:1200px;margin:0 auto}
 .page.active{display:block}
-.page:focus,#data-import-msg:focus{outline:none}
+.page:focus,#data-import-msg:focus,[data-group]:focus{outline:none}
 /* Big enough to hit with a finger */
 @media(max-width:640px){
   .icon-btn,.unit-desc-btn{min-width:28px;min-height:28px}
@@ -2255,7 +2255,7 @@ function confirmBtn(btn, action, ms=5000, ask="CONFIRM") {
     return;
   }
   const { background, borderColor, color } = btn.style;
-  btn._confirming = { html:btn.innerHTML, label:btn.getAttribute("aria-label"), style:{ background, borderColor, color } };
+  btn._confirming = { at:performance.now(), html:btn.innerHTML, label:btn.getAttribute("aria-label"), style:{ background, borderColor, color } };
   const item = btn.closest('[role="group"][aria-label]');
   const name = (btn._confirming.label || btn.textContent.trim() || btn.title) + (item ? " "+item.getAttribute("aria-label") : "");
   btn.textContent = ask;
@@ -9351,7 +9351,8 @@ function changeFPEntryQty(armyId, bgId, entryId, delta) {
 
 // After a removal: the card that took its place, or the last one, or the group
 function _focusEntry(bgId, at) {
-  const cards = document.querySelectorAll(`[data-group="${bgId}"] [role="group"]`), card = cards[Math.min(at, cards.length-1)];
+  const cards = document.querySelectorAll(`[data-group="${bgId}"] [role="group"]`);
+  const card = cards[Math.min(at, cards.length-1)] || document.querySelector(`[data-group="${bgId}"]`);
   if(card) { card.tabIndex = -1; card.focus({preventScroll:true}); }
 }
 function removeFPEntry(armyId, bgId, entryId) {
@@ -9362,7 +9363,7 @@ function removeFPEntry(armyId, bgId, entryId) {
   bg.entries = (bg.entries||[]).filter(e=>e.id!==entryId);
   saveState();
   renderArmyDetail();
-  _announce(`Removed ${(unitById(gone.unitId)||{}).name||"unit"}`);
+  _announce(`Removed ${(unitById(gone?.unitId)||{}).name||"unit"}`);
   _focusEntry(bgId, at);
 }
 
@@ -9720,7 +9721,7 @@ function removeFromBG(armyId, bgId, entryId) {
   bg.entries = (bg.entries||[]).filter(e=>e.id!==entryId);
   saveState();
   renderArmyDetail();
-  _announce(`Removed ${(unitById((state.taskForces.find(t=>t.id===gone.tfId)?.units||[]).find(x=>x.id===gone.slotId)?.unitId)||{}).name||"unit"}`);
+  _announce(`Removed ${(unitById((state.taskForces.find(t=>t.id===gone?.tfId)?.units||[]).find(x=>x.id===gone?.slotId)?.unitId)||{}).name||"unit"}`);
   _focusEntry(bgId, at);
 }
 
@@ -10597,22 +10598,27 @@ showPage("builder");
 
 // Leaving a field redraws the page. If that happens between pressing and releasing
 // a button, the button is gone before its click, so wait for the release. (Mouse
-// events, because a tap sends its pointer events before focus moves.) Afterwards
+// events, because a tap sends its pointer events before focus moves; and only the
+// main button, because a context menu can swallow the release.) Afterwards
 // focus goes to the same control in the new page, or to "fallback" (a control,
 // or the handler of one).
 let _mouseDown = false;
-["mousedown","mouseup","dragend"].forEach(t=>document.addEventListener(t, ()=>{ _mouseDown = t==="mousedown"; }, true));
+["mousedown","mouseup","dragend"].forEach(t=>document.addEventListener(t, e=>{ _mouseDown = t==="mousedown" && e.button===0 && !e.ctrlKey; }, true));
 function _afterPress(redraw, fallback) {
+  const start = performance.now();
   const run = () => setTimeout(()=>{
+    if(editingBGId || editingAGId) return;   // the press started another rename, which has redrawn the page already
     const at = document.activeElement;
-    const armed = [...document.querySelectorAll("button")].find(b=>b._confirming);   // "are you sure?" just asked
+    // An "are you sure?" asked by this very press is asked again on the new button.
+    // One asked earlier is not: the user went on to something else.
+    const armed = [...document.querySelectorAll("button")].find(b=>b._confirming && b._confirming.at >= start);
     redraw();
+    _returnFocus(at && at !== document.body ? at : fallback);   // first, so that nothing below can claim focus
     if(armed && !armed.isConnected) {
       clearTimeout(armed._confirmTimer);
       const twin = [...document.querySelectorAll("button")].find(b=>b.getAttribute("onclick")===armed.getAttribute("onclick"));
-      if(twin) twin.click();   // ask it again on the new button
+      if(twin && !twin._confirming) twin.click();
     }
-    _returnFocus(at && at !== document.body ? at : fallback);
   }, 0);
   if(!_mouseDown) { run(); return; }
   const done = () => { ["mouseup","dragend"].forEach(t=>document.removeEventListener(t,done,true)); run(); };

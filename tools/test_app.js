@@ -30,7 +30,7 @@ function boot(store = {}, disk = { free: Infinity }) {
   const body = el();
   const byIdGet = id => (byId[id] ??= el(id));
   const app = vm.createContext({
-    console, URL, Blob, navigator: {}, location: {}, innerWidth: 1200,
+    console, URL, Blob, performance, navigator: {}, location: {}, innerWidth: 1200,
     setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame() {}, scrollTo() {},
     addEventListener: (type, fn) => { listeners[type] = fn; },
     open: () => ({ document: { write: h => html.push(String(h)), close() {}, open() {} }, focus() {}, print() {}, addEventListener() {} }),

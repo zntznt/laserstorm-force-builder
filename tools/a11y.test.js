@@ -401,3 +401,68 @@ test('every detail view has a heading with its name, and an unchanged rename is 
   await page.keyboard.press('Enter'); await page.waitForTimeout(60);
   assert.equal(await page.evaluate(() => _undoStack.length), steps);
 });
+
+// -------------------------------------------------------------- final review
+const armies = () => page.evaluate(() => state.armies.map(a => a.name));
+const POINTS = '#army-pts-target', DELETE = '#page-armies [onclick*="deleteArmy(\'army_2\')"]';
+test('a delete that was asked for and then left alone can never be confirmed by typing elsewhere', async () => {
+  for (const keys of [['1500', 'Enter', 'Enter'], ['1500', 'Enter', 'Space'], ['1500', 'Tab', 'Enter', 'Enter'], ['ArrowUp', 'Space'], ['1500', 'Enter', 'Tab', 'Enter']]) {
+    await open(1200, 900, rich());
+    await page.evaluate(() => { showPage('armies'); selectArmy('army_2'); });
+    const before = await armies();
+    await page.locator(DELETE).first().click();
+    await page.click(POINTS);
+    for (const k of keys) { if (/^\d/.test(k)) await page.keyboard.type(k); else await page.keyboard.press(k); await page.waitForTimeout(70); }
+    assert.deepEqual(await armies(), before, keys.join(' '));
+    assert.doesNotMatch(await page.locator(DELETE).first().textContent(), /confirm|delete\?/i, keys.join(' '));
+  }
+});
+test('the button pressed straight after typing is the one that stays armed', async () => {
+  await open(1200, 900, rich());
+  await page.evaluate(() => { showPage('armies'); selectArmy('army_2'); });
+  await page.click(POINTS); await page.keyboard.type('1500');
+  const press = async sel => { const b = await page.locator(sel).first().boundingBox(); await page.mouse.move(b.x + 5, b.y + 5); await page.mouse.down(); await page.waitForTimeout(80); await page.mouse.up(); await page.waitForTimeout(80); };
+  await page.evaluate(() => confirmBtn(document.querySelector('#page-builder [onclick*="resetBuilder"]'), () => {}));   // another one, asked earlier
+  await press(DELETE);
+  assert.match(await page.locator(DELETE).first().getAttribute('aria-label'), /^Confirm/);
+  assert.equal((await armies()).length, 2);
+  await press(DELETE);
+  assert.equal((await armies()).length, 1);
+});
+test('starting a rename straight after another edit keeps both', async () => {
+  for (const touch of [false, true]) {
+    await open(touch ? 390 : 1200, 844, rich(), touch ? { hasTouch: true, isMobile: true } : {});
+    const press = async sel => {
+      await page.locator(sel).first().scrollIntoViewIfNeeded(); await page.waitForTimeout(50);
+      const b = await page.locator(sel).first().boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+      if (touch) await page.touchscreen.tap(x, y); else { await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(80); await page.mouse.up(); }
+      await page.waitForTimeout(120);
+    };
+    await page.evaluate(() => { bgViewMode = 'flat'; showPage('armies'); selectArmy('army_2'); });
+    const ids = await page.evaluate(() => state.armies[1].battleGroups.map(g => g.id));
+    await page.locator(POINTS).focus(); await page.fill(POINTS, '900');
+    for (const [i, name] of ['Alpha', 'Bravo'].entries()) {
+      await press(`[onclick="startBGNameEdit('${ids[i]}')"]`);
+      assert.equal(await page.evaluate(() => document.activeElement.id), `bg-name-inp-${ids[i]}`);
+      await page.keyboard.press('Control+a'); await page.keyboard.type(name);
+    }
+    await page.keyboard.press('Enter'); await page.waitForTimeout(80);
+    const a = await page.evaluate(() => JSON.parse(localStorage.getItem('ls_army_builder')).armies[1]);
+    assert.deepEqual([a.pointsLimit, a.battleGroups[0].name, a.battleGroups[1].name], [900, 'Alpha', 'Bravo'], touch ? 'touch' : 'mouse');
+  }
+});
+test('a right-click without a release does not leave an edit stuck', async () => {
+  await open(1200, 900, rich());
+  await page.evaluate(() => { showPage('armies'); selectArmy('army_2'); startBGNameEdit('bg_2'); });
+  await page.waitForFunction(() => document.activeElement.id === 'bg-name-inp-bg_2');
+  await page.locator('#bg-name-inp-bg_2').dispatchEvent('mousedown', { button: 2 });
+  await page.keyboard.type('Alpha'); await page.keyboard.press('Enter'); await page.waitForTimeout(80);
+  assert.equal(await page.locator('#bg-name-inp-bg_2').count(), 0);
+  assert.equal(await page.evaluate(() => state.armies[1].battleGroups[0].name), 'Alpha');
+});
+test('removing the last entry leaves focus in its group', async () => {
+  await open(1200, 900, rich());
+  await page.evaluate(() => { showPage('armies'); selectArmy('army_2'); });
+  for (let i = 0; i < 2; i++) { await page.locator('[onclick^="removeFPEntry"]').first().focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(70); }
+  assert.ok(await page.evaluate(() => state.armies[1].battleGroups[0].entries.length === 0 && !!document.activeElement.closest('[data-group="bg_2"]')));
+});
