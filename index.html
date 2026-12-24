@@ -1965,7 +1965,7 @@ function loadState() {
   const raw = localStorage.getItem("ls_army_builder");
   if (raw) {
     try {
-      const saved = JSON.parse(raw);
+      const saved = _cleanBundle(JSON.parse(raw));
       state.customUnits = saved.customUnits || [];
       state.customFactions = saved.customFactions || [];
       state.customTraits = saved.customTraits || [];
@@ -2595,7 +2595,7 @@ function traitReqLabel(type, vals) {
 function traitReqBadgeHTML(req) {
   const color = traitReqColor(req.type, req.vals[0]);
   const label = traitReqLabel(req.type, req.vals);
-  return `<span class="trait-badge" style="background:${color}22;color:${color};border-color:${color}55;font-size:9px;padding:0 5px">${label}</span>`;
+  return `<span class="trait-badge" style="background:${color}22;color:${color};border-color:${color}55;font-size:9px;padding:0 5px">${esc(label)}</span>`;
 }
 
 function traitTipHTML(traitArr, allTraits) {
@@ -3110,12 +3110,8 @@ function _parseImportDataText(){
   const prev = document.getElementById("import-preview");
   const raw = ta && ta.value.trim();
   if(!raw) return;
-  let payload;
-  try { payload = JSON.parse(raw); }
-  catch(err){ _dataMsg("data-import-msg","error","Not valid JSON - check for missing brackets or commas."); return; }
-  if(!payload || payload.app!=="laserstorm-army-builder" || !payload.data){
-    _dataMsg("data-import-msg","error","This doesn't look like a LaserStorm export - missing required fields."); return;
-  }
+  const payload = _readExport(raw,"data-import-msg");
+  if(!payload) return;
   _pendingImport = payload;
   const d = payload.data;
   const nf=(d.customFactions||[]).length, nt=(d.customTraits||[]).length, nu=(d.customUnits||[]).length;
@@ -3177,16 +3173,7 @@ function doImport(){
 }
 
 function importFull(d){
-  const arr = v => Array.isArray(v) ? v : [];
-  state.customUnits = arr(d.customUnits);
-  state.customFactions = arr(d.customFactions);
-  state.customTraits = arr(d.customTraits);
-  state.customTFTypes = arr(d.customTFTypes);
-  state.customTacticalAssets = arr(d.customTacticalAssets);
-  state.taskForces = arr(d.taskForces);
-  state.armies = arr(d.armies);
-  state.expeditionaryForces = arr(d.expeditionaryForces);
-  state.tfTemplates = arr(d.tfTemplates);
+  _DATA_KEYS.forEach(k=>{ state[k] = d[k] || []; });
   // A backup may come from an older app version - run the same migrations a
   // legacy localStorage save would get, so the shape is current before saving.
   _migrateState();
@@ -3197,100 +3184,89 @@ function importFull(d){
 }
 
 function importFaction(d){
-  _normalizeBundle(d);
-  let addedF=0,skipF=0,addedT=0,skipT=0,addedU=0,skipU=0;
-  // Factions: dedupe by name. Units reference a faction by id, so track how
-  // each imported faction id resolves to an id that exists in the current data.
-  const facById = new Map((state.customFactions||[]).map(f=>[f.id,f]));
-  const facByName = new Map((state.customFactions||[]).map(f=>[String(f.name).toLowerCase(),f]));
-  const facIdMap = {}; // imported faction id -> resolved id in current state
-  (d.customFactions||[]).forEach(f=>{
-    const nameLc = String(f.name||"").toLowerCase();
-    const existing = facByName.get(nameLc);
-    if(existing){ facIdMap[f.id] = existing.id; skipF++; return; }
-    let newId = f.id;
-    if(!newId || facById.has(newId)) newId = "fac_"+uid();
-    const nf = Object.assign({}, f, { id:newId });
-    state.customFactions.push(nf);
-    facById.set(newId,nf); facByName.set(nameLc,nf);
-    facIdMap[f.id] = newId; addedF++;
-  });
-  const remapFac = id => (id && facIdMap[id]) ? facIdMap[id] : id;
-
-  // Traits: dedupe by name; remap any faction ids they reference.
-  const traitByName = new Map((state.customTraits||[]).map(t=>[String(t.name).toLowerCase(),t]));
-  const traitById = new Set((state.customTraits||[]).map(t=>t.id));
-  (d.customTraits||[]).forEach(t=>{
-    const nameLc = String(t.name||"").toLowerCase();
-    if(traitByName.has(nameLc)){ skipT++; return; }
-    let newId = t.id;
-    if(!newId || traitById.has(newId)) newId = uid();
-    const nt = Object.assign({}, t, { id:newId });
-    if(nt.faction) nt.faction = remapFac(nt.faction);
-    if(Array.isArray(nt.reqs)) nt.reqs = nt.reqs.map(r =>
-      (r && r.type==="faction" && Array.isArray(r.vals))
-        ? Object.assign({}, r, { vals: r.vals.map(remapFac) }) : r);
-    state.customTraits.push(nt);
-    traitByName.set(nameLc,nt); traitById.add(newId); addedT++;
-  });
-
-  // Units: remap faction id, dedupe by name+faction.
-  const unitById = new Set((state.customUnits||[]).map(u=>u.id));
-  const unitKey = u => String(u.name||"").toLowerCase()+"||"+String(u.faction||"").toLowerCase();
-  const unitKeys = new Set((state.customUnits||[]).map(unitKey));
-  (d.customUnits||[]).forEach(u=>{
-    const nu = Object.assign({}, u, { faction: remapFac(u.faction) });
-    if(unitKeys.has(unitKey(nu))){ skipU++; return; }
-    let newId = nu.id;
-    if(!newId || unitById.has(newId)) newId = "custom_"+uid();
-    nu.id = newId;
-    if(typeof migrateCustomUnit==="function") migrateCustomUnit(nu);
-    state.customUnits.push(nu);
-    unitById.add(newId); unitKeys.add(unitKey(nu)); addedU++;
-  });
-
-  saveState();
+  const { added, skipped } = _mergeBundle({ customFactions:d.customFactions, customTraits:d.customTraits, customUnits:d.customUnits });
   renderDataPage();
-  const skipped = skipF+skipU+skipT;
   _dataMsg("data-import-msg","success",
-    `Imported ${addedF} faction(s), ${addedU} unit(s), ${addedT} trait(s).`+
+    `Imported ${added.customFactions} faction(s), ${added.customUnits} unit(s), ${added.customTraits} trait(s).`+
     (skipped?` Skipped ${skipped} item(s) already present.`:""));
 }
 
-// Imported ids get interpolated into inline event handlers, so only plain
-// token ids may be kept verbatim - anything else is treated like a collision
-// and the importer generates a fresh id for it.
-function safeImportId(id){ return typeof id==="string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(id); }
-
-// Coerce a bundle's array-shaped fields to arrays so a malformed file fails
-// the preview counts (or degrades gracefully) instead of throwing halfway
-// through a state mutation. Covers the top-level categories AND the nested
-// arrays the importers iterate (slots, battle-group entries, army groups,
-// per-unit weapons/traits, per-trait reqs).
-function _asArray(v){ return Array.isArray(v) ? v : []; }
-function _normalizeBundle(d){
-  ["customUnits","customFactions","customTraits","customTFTypes","customTacticalAssets",
-   "taskForces","armies","expeditionaryForces","tfTemplates"].forEach(k=>{
-    if(d[k]!==undefined && !Array.isArray(d[k])) d[k]=[];
+// ── Untrusted data gate ─────────────────────────────────────────────────────
+// Shared files and old saves are untrusted, and ids, numbers and enum values
+// are interpolated into markup and inline event handlers, where esc() cannot
+// help (the browser decodes &#39; before running a handler). So every string
+// is reduced to inert characters here and numeric fields become real numbers.
+// Only the free-text fields keep every character, so those MUST be esc()'d
+// wherever they are rendered.
+// Cleaning is deterministic, so an id and the references to it still match.
+const _FREE_TEXT = new Set(["name","description","notes","commander","fn"]);
+const _NUMERIC = new Set(["speed","aim","assault","saveNumber","morale","customSize","range","shots","impact","cost","stackCap",
+  "quantity","qty","pointsLimit","pointsTarget","bgCount","agCount"]);
+const _UNSAFE_CHARS = /[<>"'`&\\\x00-\x1f]/g;
+function _isObj(v){ return !!v && typeof v==="object" && !Array.isArray(v); }
+function _cleanValue(v, key){
+  if(_FREE_TEXT.has(key) && v!=null) return typeof v==="object" ? "" : String(v);
+  if(_NUMERIC.has(key) && v!=null) return Number(v)||0;
+  if(typeof v==="string") return v.replace(_UNSAFE_CHARS,"_");
+  if(Array.isArray(v)){
+    // Trait tuple: [name, cost, description, count]
+    const isTrait = (key==="standTraits"||key==="traits") && !Array.isArray(v[0]);
+    return v.map((x,i)=>_cleanValue(x, isTrait ? ["name","cost","description"][i]||"" : key));
+  }
+  if(_isObj(v)) return Object.fromEntries(Object.entries(v)
+    .map(([k,x])=>[k.replace(_UNSAFE_CHARS,"_"), _cleanValue(x,k)]));
+  return v;
+}
+const _DATA_KEYS = ["customUnits","customFactions","customTraits","customTFTypes","customTacticalAssets",
+  "taskForces","armies","expeditionaryForces","tfTemplates"];
+// Returns a cleaned copy whose lists are really lists of objects, so neither
+// the previews, the importers nor the pages can trip over a malformed file.
+function _cleanBundle(raw){
+  const d = _cleanValue(raw, "");
+  const objs = v => Array.isArray(v) ? v.filter(_isObj) : [];
+  const lists = (o,...keys) => keys.forEach(k=>{ if(o[k]!==undefined) o[k]=objs(o[k]); });
+  const strings = v => Array.isArray(v) ? v.filter(x=>typeof x==="string") : [];
+  const traits = v => Array.isArray(v) ? v.filter(Array.isArray) : [];
+  lists(d, ..._DATA_KEYS);
+  ["army","taskForce","force"].forEach(k=>{ if(!_isObj(d[k])) delete d[k]; });
+  const all = (k,single) => [...(d[k]||[]), ...(single && d[single] ? [d[single]] : [])];
+  _DATA_KEYS.forEach(k=>all(k).forEach(x=>{ if(typeof x.name!=="string") x.name="Unnamed"; }));
+  all("customUnits").forEach(u=>{
+    if(!Object.hasOwn(CLASS_INFO, u.class)) u.class = "inf";   // same fallback as the points engine
+    u.standTraits = traits(u.standTraits);
+    u.weapons = objs(u.weapons);
+    u.weapons.forEach(w=>{ w.traits = traits(w.traits); });
+    if(u.allowedRoles && !Array.isArray(u.allowedRoles)) u.allowedRoles = null;
   });
-  // single-item container fields (per-army / per-TF / per-force exports)
-  [d.army, d.taskForce, d.force].forEach(_normalizeContainer);
-  _asArray(d.taskForces).forEach(_normalizeContainer);
-  _asArray(d.armies).forEach(_normalizeContainer);
-  _asArray(d.expeditionaryForces).forEach(_normalizeContainer);
-  _asArray(d.customUnits).forEach(u=>{ if(u){ u.weapons=_asArray(u.weapons); u.standTraits=_asArray(u.standTraits);
-    u.weapons.forEach(w=>{ if(w) w.traits=_asArray(w.traits); }); } });
-  _asArray(d.customTraits).forEach(t=>{ if(t && t.reqs!==undefined) t.reqs=_asArray(t.reqs); });
+  all("customTraits").forEach(t=>{ if(t.reqs!==undefined) t.reqs = objs(t.reqs).filter(r=>Array.isArray(r.vals)); });
+  all("customTFTypes").forEach(t=>{ if(!_isObj(t.slots)) t.slots = {}; });
+  all("customTacticalAssets").forEach(a=>{ a.use = strings(a.use); });
+  all("taskForces","taskForce").concat(all("tfTemplates")).forEach(tf=>lists(tf,"units"));
+  all("armies","army").forEach(a=>{
+    if(a.taskForceIds!==undefined) a.taskForceIds = strings(a.taskForceIds);
+    lists(a,"battleGroups");
+    (a.battleGroups||[]).forEach(bg=>{ bg.entries = objs(bg.entries); });
+  });
+  all("expeditionaryForces","force").forEach(f=>{
+    lists(f,"armyGroups");
+    (f.armyGroups||[]).forEach(g=>{ g.armyIds = strings(g.armyIds); });
+  });
   return d;
 }
-function _normalizeContainer(c){
-  if(!c) return;
-  if(c.units!==undefined) c.units = _asArray(c.units);
-  if(c.taskForceIds!==undefined) c.taskForceIds = _asArray(c.taskForceIds);
-  if(c.armyGroups!==undefined) c.armyGroups = _asArray(c.armyGroups);
-  _asArray(c.battleGroups).forEach(bg=>{ if(bg) bg.entries=_asArray(bg.entries); });
-  _asArray(c.armyGroups).forEach(g=>{ if(g) g.armyIds=_asArray(g.armyIds); });
+// The only way in for pasted or uploaded files: parses, checks and cleans.
+// Returns null after showing the reason when the text isn't one of our exports.
+function _readExport(raw, msgId){
+  let payload;
+  try { payload = JSON.parse(raw); }
+  catch(e){ _dataMsg(msgId,"error","Not valid JSON - check for missing brackets or commas."); return null; }
+  if(!payload || payload.app!=="laserstorm-army-builder" || !_isObj(payload.data)){
+    _dataMsg(msgId,"error","This doesn't look like a LaserStorm export - missing required fields."); return null;
+  }
+  payload.data = _cleanBundle(payload.data);
+  return payload;
 }
+function safeImportId(id){ return typeof id==="string" && /^[A-Za-z0-9_.:-]{1,64}$/.test(id); }
+
 // Run an importer so that ANY throw restores the pre-import state instead of
 // leaving a half-applied bundle that the next saveState() would persist.
 function _atomicImport(fn){
@@ -3303,139 +3279,87 @@ function _atomicImport(fn){
   }
 }
 
-// Merge a selection bundle (any mix of the eight categories) into current data.
-// Library-style items (factions, traits, units, TF types, assets) dedupe by
-// name and remap ids; container items (task forces, armies, forces) always get
-// fresh ids with their internal references remapped - same rules as the
-// per-army / per-task-force importers, applied across every category at once.
-function importSelection(d){
-  _normalizeBundle(d);
-  const counts = { factions:0, traits:0, units:0, tfTypes:0, assets:0, taskForces:0, armies:0, forces:0, skipped:0 };
+// Merge a cleaned bundle (any mix of categories) into the current data and save.
+// Library items (factions, traits, units, TF types, assets) dedupe by name and
+// remap ids; containers (task forces, armies, forces) always get fresh ids.
+// Every importer except the full restore goes through here.
+function _mergeBundle(d){
+  const added = {};
+  let skipped = 0;
+  const nameKey = x => String(x.name||"").toLowerCase();
+  const remapper = map => id => (id && map.get(id)) || id;
 
-  // 1. Factions (dedupe by name)
-  const facById = new Map((state.customFactions||[]).map(f=>[f.id,f]));
-  const facByName = new Map((state.customFactions||[]).map(f=>[String(f.name).toLowerCase(),f]));
-  const facIdMap = {};
-  (d.customFactions||[]).forEach(f=>{
-    const k=String(f.name||"").toLowerCase(); const ex=facByName.get(k);
-    if(ex){ facIdMap[f.id]=ex.id; counts.skipped++; return; }
-    let id=(!safeImportId(f.id)||facById.has(f.id))?"fac_"+uid():f.id;
-    const nf=Object.assign({},f,{id}); state.customFactions.push(nf); facById.set(id,nf); facByName.set(k,nf); facIdMap[f.id]=id; counts.factions++;
-  });
-  const remapFac=id=>(id&&facIdMap[id])?facIdMap[id]:id;
+  const mergeLibrary = (cat, prefix, keyOf, relink) => {
+    const list = state[cat], idByKey = new Map(list.map(x=>[keyOf(x),x.id])), taken = new Set(list.map(x=>x.id));
+    const map = new Map();
+    added[cat] = 0;
+    (d[cat]||[]).forEach(src=>{
+      const item = Object.assign({}, src, relink && relink(src));
+      const key = keyOf(item);
+      if(idByKey.has(key)){ map.set(src.id, idByKey.get(key)); skipped++; return; }
+      if(!safeImportId(item.id) || taken.has(item.id)) item.id = prefix+uid();
+      list.push(item); idByKey.set(key,item.id); taken.add(item.id); map.set(src.id,item.id); added[cat]++;
+    });
+    return remapper(map);
+  };
+  const addContainers = (cat, prefix, relink) => {
+    const map = new Map();
+    added[cat] = (d[cat]||[]).length;
+    (d[cat]||[]).forEach(src=>{
+      const id = prefix+uid(); map.set(src.id,id);
+      state[cat].push(Object.assign({}, src, relink(src), {id}));
+    });
+    return remapper(map);
+  };
 
-  // 2. Traits (dedupe by name)
-  const traitByName=new Map((state.customTraits||[]).map(t=>[String(t.name).toLowerCase(),t]));
-  const traitById=new Set((state.customTraits||[]).map(t=>t.id));
-  (d.customTraits||[]).forEach(t=>{
-    const k=String(t.name||"").toLowerCase(); if(traitByName.has(k)){ counts.skipped++; return; }
-    let id=(!safeImportId(t.id)||traitById.has(t.id))?uid():t.id;
-    const nt=Object.assign({},t,{id});
-    if(nt.faction) nt.faction=remapFac(nt.faction);
-    if(Array.isArray(nt.reqs)) nt.reqs=nt.reqs.map(r=>(r&&r.type==="faction"&&Array.isArray(r.vals))?Object.assign({},r,{vals:r.vals.map(remapFac)}):r);
-    state.customTraits.push(nt); traitByName.set(k,nt); traitById.add(id); counts.traits++;
-  });
+  const fac = mergeLibrary("customFactions","fac_",nameKey);
+  mergeLibrary("customTraits","",nameKey, t=>({
+    faction: fac(t.faction),
+    reqs: t.reqs && t.reqs.map(r=>r.type==="faction" ? Object.assign({},r,{vals:r.vals.map(fac)}) : r)
+  }));
+  const unit = mergeLibrary("customUnits","custom_",
+    u=>nameKey(u)+"||"+String(u.faction||"").toLowerCase(), u=>({ faction: fac(u.faction) }));
+  const tfType = mergeLibrary("customTFTypes","ctft_",nameKey);
+  const asset = mergeLibrary("customTacticalAssets","",nameKey, a=>({ faction: fac(a.faction) }));
+  // A task force stores its custom asset as "custom_<asset id>"
+  const tacAsset = raw => String(raw||"").startsWith("custom_") ? "custom_"+asset(raw.slice(7)) : raw;
 
-  // 3. Units (dedupe by name+faction)
-  const unitById=new Map((state.customUnits||[]).map(u=>[u.id,u]));
-  const unitKey=u=>String(u.name||"").toLowerCase()+"||"+String(u.faction||"").toLowerCase();
-  const unitKeyToId=new Map((state.customUnits||[]).map(u=>[unitKey(u),u.id]));
-  const unitIdMap={};
-  (d.customUnits||[]).forEach(u=>{
-    const nu=Object.assign({},u,{faction:remapFac(u.faction)}); const k=unitKey(nu);
-    if(unitKeyToId.has(k)){ unitIdMap[u.id]=unitKeyToId.get(k); counts.skipped++; return; }
-    let id=(!safeImportId(nu.id)||unitById.has(nu.id))?"custom_"+uid():nu.id; nu.id=id;
-    if(typeof migrateCustomUnit==="function") migrateCustomUnit(nu);
-    state.customUnits.push(nu); unitById.set(id,nu); unitKeyToId.set(k,id); unitIdMap[u.id]=id; counts.units++;
-  });
-  const remapUnit=id=>(id&&unitIdMap[id])?unitIdMap[id]:id;
-
-  // 4. TF types (dedupe by name)
-  const tfTypeByName=new Map((state.customTFTypes||[]).map(t=>[String(t.name).toLowerCase(),t]));
-  const tfTypeById=new Map((state.customTFTypes||[]).map(t=>[t.id,t]));
-  const tfTypeIdMap={};
-  (d.customTFTypes||[]).forEach(t=>{
-    const k=String(t.name||"").toLowerCase(); const ex=tfTypeByName.get(k);
-    if(ex){ tfTypeIdMap[t.id]=ex.id; counts.skipped++; return; }
-    let id=(!safeImportId(t.id)||tfTypeById.has(t.id))?"ctft_"+uid():t.id;
-    const nt=Object.assign({},t,{id}); state.customTFTypes.push(nt); tfTypeByName.set(k,nt); tfTypeById.set(id,nt); tfTypeIdMap[t.id]=id; counts.tfTypes++;
-  });
-  const remapTFType=id=>(id&&tfTypeIdMap[id])?tfTypeIdMap[id]:id;
-
-  // 5. Tactical assets (dedupe by name)
-  const assetByName=new Map((state.customTacticalAssets||[]).map(a=>[String(a.name).toLowerCase(),a]));
-  const assetById=new Map((state.customTacticalAssets||[]).map(a=>[a.id,a]));
-  const assetIdMap={};
-  (d.customTacticalAssets||[]).forEach(a=>{
-    const k=String(a.name||"").toLowerCase(); const ex=assetByName.get(k);
-    if(ex){ assetIdMap[a.id]=ex.id; counts.skipped++; return; }
-    let id=(!safeImportId(a.id)||assetById.has(a.id))?uid():a.id;
-    const na=Object.assign({},a,{id}); state.customTacticalAssets.push(na); assetByName.set(k,na); assetById.set(id,na); assetIdMap[a.id]=id; counts.assets++;
-  });
-  const remapTacAsset=raw=>{ if(!raw) return raw; if(raw.startsWith("custom_")){ const b=raw.slice(7); return "custom_"+(assetIdMap[b]||b);} return raw; };
-
-  // 6. Task forces (fresh ids, references remapped)
-  const tfIdMap={};
-  const slotIdMap={};   // keyed "<oldTfId>|<oldSlotId>" - slot ids repeat across bundles
-  (d.taskForces||[]).forEach(tf=>{
-    const id="tf_"+uid(); tfIdMap[tf.id]=id;
-    state.taskForces.push(Object.assign({},tf,{
-      id, tfType:remapTFType(tf.tfType), tacAsset:remapTacAsset(tf.tacAsset),
-      faction:remapFac(tf.faction),
-      units:(tf.units||[]).map(s=>{
-        const sid="slot_"+uid(); slotIdMap[tf.id+"|"+s.id]=sid;
-        return Object.assign({},s,{id:sid,unitId:remapUnit(s.unitId),transport:s.transport?remapUnit(s.transport):s.transport});
-      })
-    }));
-    counts.taskForces++;
-  });
-  const remapTF=id=>(id&&tfIdMap[id])?tfIdMap[id]:id;
-
-  // 7. Armies (fresh ids, references remapped)
-  const armyIdMap={};
-  (d.armies||[]).forEach(a=>{
-    const id="army_"+uid(); armyIdMap[a.id]=id;
-    state.armies.push(Object.assign({},a,{
-      id,
-      faction:remapFac(a.faction),
-      taskForceIds:(a.taskForceIds||[]).map(remapTF),
-      battleGroups:(a.battleGroups||[]).map(bg=>Object.assign({},bg,{
-        id:"bg_"+uid(),
-        entries:(bg.entries||[]).map(e=>{ const ne=Object.assign({},e,{id:"e_"+uid()});
-          if(ne.tfId){ if(ne.slotId) ne.slotId=slotIdMap[ne.tfId+"|"+ne.slotId]||ne.slotId; ne.tfId=remapTF(ne.tfId); }
-          if(ne.unitId) ne.unitId=remapUnit(ne.unitId);
-          if(ne.transport) ne.transport=remapUnit(ne.transport);
-          return ne; })
+  const slotIds = new Map();   // "<old tf id>|<old slot id>" - slot ids repeat across exports
+  const tf = addContainers("taskForces","tf_", t=>({
+    tfType: tfType(t.tfType), tacAsset: tacAsset(t.tacAsset), faction: fac(t.faction),
+    units: (t.units||[]).map(s=>{
+      const id = "slot_"+uid(); slotIds.set(t.id+"|"+s.id, id);
+      return Object.assign({},s,{ id, unitId:unit(s.unitId), transport:unit(s.transport) });
+    })
+  }));
+  const army = addContainers("armies","army_", a=>({
+    faction: fac(a.faction), taskForceIds: (a.taskForceIds||[]).map(tf),
+    battleGroups: (a.battleGroups||[]).map(bg=>Object.assign({},bg,{
+      id: "bg_"+uid(),
+      entries: bg.entries.map(e=>Object.assign({},e,{
+        id: "e_"+uid(), tfId: tf(e.tfId), slotId: slotIds.get(e.tfId+"|"+e.slotId) || e.slotId,
+        unitId: unit(e.unitId), transport: unit(e.transport)
       }))
-    }));
-    counts.armies++;
-  });
-  const remapArmy=id=>(id&&armyIdMap[id])?armyIdMap[id]:id;
-
-  // 8. Expeditionary forces (fresh ids, army refs remapped)
-  (d.expeditionaryForces||[]).forEach(f=>{
-    state.expeditionaryForces.push(Object.assign({},f,{
-      id:"ef_"+uid(),
-      armyGroups:(f.armyGroups||[]).map(g=>Object.assign({},g,{ id:"ag_"+uid(), armyIds:(g.armyIds||[]).map(remapArmy) }))
-    }));
-    counts.forces++;
-  });
+    }))
+  }));
+  addContainers("expeditionaryForces","ef_", f=>({
+    armyGroups: (f.armyGroups||[]).map(g=>Object.assign({},g,{ id:"ag_"+uid(), armyIds:g.armyIds.map(army) }))
+  }));
 
   _migrateState();   // bring any legacy-shaped imported data up to current shape
   saveState();
+  return { added, skipped };
+}
+
+function importSelection(d){
+  const { added, skipped } = _mergeBundle(d);
   renderDataPage();
-  const parts=[];
-  if(counts.units) parts.push(`${counts.units} unit(s)`);
-  if(counts.factions) parts.push(`${counts.factions} faction(s)`);
-  if(counts.traits) parts.push(`${counts.traits} trait(s)`);
-  if(counts.tfTypes) parts.push(`${counts.tfTypes} task force type(s)`);
-  if(counts.assets) parts.push(`${counts.assets} asset(s)`);
-  if(counts.taskForces) parts.push(`${counts.taskForces} task force(s)`);
-  if(counts.armies) parts.push(`${counts.armies} army(ies)`);
-  if(counts.forces) parts.push(`${counts.forces} force(s)`);
+  const labels = { customUnits:"unit(s)", customFactions:"faction(s)", customTraits:"trait(s)", customTFTypes:"task force type(s)",
+    customTacticalAssets:"asset(s)", taskForces:"task force(s)", armies:"army(ies)", expeditionaryForces:"force(s)" };
+  const parts = Object.keys(labels).filter(k=>added[k]).map(k=>`${added[k]} ${labels[k]}`);
   _dataMsg("data-import-msg","success",
     (parts.length?`Imported ${parts.join(", ")}.`:"Nothing new to import.")+
-    (counts.skipped?` Skipped ${counts.skipped} duplicate(s).`:""));
+    (skipped?` Skipped ${skipped} duplicate(s).`:""));
 }
 
 function _dataMsg(id, type, html){
@@ -3563,12 +3487,8 @@ function _parseImportArmyText() {
   if(prev) prev.style.display="none";
   const raw = ta&&ta.value.trim();
   if(!raw) return;
-  let payload;
-  try { payload = JSON.parse(raw); }
-  catch(e){ _dataMsg("import-army-msg","error","Not valid JSON - check for missing brackets or commas."); return; }
-  if(!payload||payload.app!=="laserstorm-army-builder"||!payload.data){
-    _dataMsg("import-army-msg","error","This doesn't look like a LaserStorm export - missing required fields."); return;
-  }
+  const payload = _readExport(raw,"import-army-msg");
+  if(!payload) return;
   if(payload.kind!=="army"){
     _dataMsg("import-army-msg","error",`This is a <strong>${esc(String(payload.kind))}</strong> export, not an army export. Use the Data page to import it.`); return;
   }
@@ -3609,137 +3529,9 @@ function doImportArmy() {
 
 function importArmy(payload) {
   const d = payload.data;
-  if(!d || !d.army) return null;
-  _normalizeBundle(d);
-
-  // 1. Merge factions (dedup by name)
-  const facById = new Map((state.customFactions||[]).map(f=>[f.id,f]));
-  const facByName = new Map((state.customFactions||[]).map(f=>[String(f.name).toLowerCase(),f]));
-  const facIdMap = {};
-  (d.customFactions||[]).forEach(f=>{
-    const k = String(f.name||"").toLowerCase();
-    const ex = facByName.get(k);
-    if(ex){ facIdMap[f.id]=ex.id; return; }
-    let newId = (!safeImportId(f.id)||facById.has(f.id)) ? "fac_"+uid() : f.id;
-    const nf = Object.assign({},f,{id:newId});
-    state.customFactions.push(nf); facById.set(newId,nf); facByName.set(k,nf);
-    facIdMap[f.id]=newId;
-  });
-  const remapFac = id=>(id&&facIdMap[id])?facIdMap[id]:id;
-
-  // 2. Merge traits (dedup by name)
-  const traitByName = new Map((state.customTraits||[]).map(t=>[String(t.name).toLowerCase(),t]));
-  const traitById = new Set((state.customTraits||[]).map(t=>t.id));
-  (d.customTraits||[]).forEach(t=>{
-    const k = String(t.name||"").toLowerCase();
-    if(traitByName.has(k)) return;
-    let newId = (!safeImportId(t.id)||traitById.has(t.id)) ? uid() : t.id;
-    const nt = Object.assign({},t,{id:newId});
-    if(nt.faction) nt.faction=remapFac(nt.faction);
-    if(Array.isArray(nt.reqs)) nt.reqs=nt.reqs.map(r=>(r&&r.type==="faction"&&Array.isArray(r.vals))?Object.assign({},r,{vals:r.vals.map(remapFac)}):r);
-    state.customTraits.push(nt); traitByName.set(k,nt); traitById.add(newId);
-  });
-
-  // 3. Merge units (dedup by name+faction combo)
-  const unitByIdMap = new Map((state.customUnits||[]).map(u=>[u.id,u]));
-  const unitKey = u=>String(u.name||"").toLowerCase()+"||"+String(u.faction||"").toLowerCase();
-  const unitKeyToId = new Map((state.customUnits||[]).map(u=>[unitKey(u),u.id]));
-  const unitIdMap = {};
-  (d.customUnits||[]).forEach(u=>{
-    const nu = Object.assign({},u,{faction:remapFac(u.faction)});
-    const k = unitKey(nu);
-    if(unitKeyToId.has(k)){ unitIdMap[u.id]=unitKeyToId.get(k); return; }
-    let newId = (!safeImportId(nu.id)||unitByIdMap.has(nu.id)) ? "custom_"+uid() : nu.id;
-    nu.id=newId;
-    if(typeof migrateCustomUnit==="function") migrateCustomUnit(nu);
-    state.customUnits.push(nu); unitByIdMap.set(newId,nu); unitKeyToId.set(k,newId);
-    unitIdMap[u.id]=newId;
-  });
-  const remapUnit = id=>(id&&unitIdMap[id])?unitIdMap[id]:id;
-
-  // 4. Merge custom TF types (dedup by name)
-  const tfTypeByName = new Map((state.customTFTypes||[]).map(t=>[String(t.name).toLowerCase(),t]));
-  const tfTypeById = new Map((state.customTFTypes||[]).map(t=>[t.id,t]));
-  const tfTypeIdMap = {};
-  (d.customTFTypes||[]).forEach(t=>{
-    const k = String(t.name||"").toLowerCase();
-    const ex = tfTypeByName.get(k);
-    if(ex){ tfTypeIdMap[t.id]=ex.id; return; }
-    let newId = (!safeImportId(t.id)||tfTypeById.has(t.id)) ? "ctft_"+uid() : t.id;
-    const nt = Object.assign({},t,{id:newId});
-    state.customTFTypes.push(nt); tfTypeByName.set(k,nt); tfTypeById.set(newId,nt);
-    tfTypeIdMap[t.id]=newId;
-  });
-  const remapTFType = id=>(id&&tfTypeIdMap[id])?tfTypeIdMap[id]:id;
-
-  // 5. Merge custom tactical assets (dedup by name)
-  const assetByName = new Map((state.customTacticalAssets||[]).map(a=>[String(a.name).toLowerCase(),a]));
-  const assetById = new Map((state.customTacticalAssets||[]).map(a=>[a.id,a]));
-  const assetIdMap = {};
-  (d.customTacticalAssets||[]).forEach(a=>{
-    const k = String(a.name||"").toLowerCase();
-    const ex = assetByName.get(k);
-    if(ex){ assetIdMap[a.id]=ex.id; return; }
-    let newId = (!safeImportId(a.id)||assetById.has(a.id)) ? uid() : a.id;
-    const na = Object.assign({},a,{id:newId});
-    state.customTacticalAssets.push(na); assetByName.set(k,na); assetById.set(newId,na);
-    assetIdMap[a.id]=newId;
-  });
-  // tacAsset field in a TF is stored as "custom_<id>", so remap accordingly
-  const remapTacAsset = raw=>{
-    if(!raw) return raw;
-    if(raw.startsWith("custom_")){
-      const bare=raw.slice(7);
-      return "custom_"+(assetIdMap[bare]||bare);
-    }
-    return raw;
-  };
-
-  // 6. Import task forces with fresh IDs (always new - armies own their TFs)
-  const tfIdMap = {};
-  const slotIdMap = {};   // keyed "<oldTfId>|<oldSlotId>" - slot ids repeat across exports
-  (d.taskForces||[]).forEach(tf=>{
-    const newTFId = "tf_"+uid();
-    tfIdMap[tf.id]=newTFId;
-    const newTF = Object.assign({},tf,{
-      id:newTFId,
-      tfType:remapTFType(tf.tfType),
-      tacAsset:remapTacAsset(tf.tacAsset),
-      faction:remapFac(tf.faction),
-      units:(tf.units||[]).map(slot=>{
-        const sid = "slot_"+uid(); slotIdMap[tf.id+"|"+slot.id]=sid;
-        return Object.assign({},slot,{
-          id:sid,
-          unitId:remapUnit(slot.unitId),
-          transport:slot.transport?remapUnit(slot.transport):slot.transport
-        });
-      })
-    });
-    state.taskForces.push(newTF);
-  });
-  const remapTF = id=>(id&&tfIdMap[id])?tfIdMap[id]:id;
-
-  // 7. Import the army with a fresh ID, remapping all internal references
-  const orig = d.army;
-  const newArmy = Object.assign({},orig,{
-    id:"army_"+uid(),
-    faction:remapFac(orig.faction),
-    taskForceIds:(orig.taskForceIds||[]).map(remapTF),
-    battleGroups:(orig.battleGroups||[]).map(bg=>Object.assign({},bg,{
-      id:"bg_"+uid(),
-      entries:(bg.entries||[]).map(e=>{
-        const ne = Object.assign({},e,{id:"e_"+uid()});
-        if(ne.tfId){ if(ne.slotId) ne.slotId = slotIdMap[ne.tfId+"|"+ne.slotId]||ne.slotId; ne.tfId = remapTF(ne.tfId); }
-        if(ne.unitId) ne.unitId = remapUnit(ne.unitId);
-        if(ne.transport) ne.transport = remapUnit(ne.transport);
-        return ne;
-      })
-    }))
-  });
-  state.armies.push(newArmy);
-  _migrateState();   // bring any legacy-shaped imported data up to current shape
-  saveState();
-  return newArmy;
+  if(!d.army) return null;
+  _mergeBundle(Object.assign({}, d, { armies:[d.army], expeditionaryForces:[] }));
+  return state.armies.at(-1);
 }
 
 function closeModal(id) { document.getElementById(id).classList.remove("open"); }
@@ -6891,12 +6683,8 @@ function _parseImportTFText() {
   if(prev) prev.style.display = "none";
   const raw = ta && ta.value.trim();
   if(!raw) return;
-  let payload;
-  try { payload = JSON.parse(raw); }
-  catch(e){ _dataMsg("import-tf-msg","error","Not valid JSON - check for missing brackets or commas."); return; }
-  if(!payload||payload.app!=="laserstorm-army-builder"||!payload.data){
-    _dataMsg("import-tf-msg","error","This doesn't look like a LaserStorm export - missing required fields."); return;
-  }
+  const payload = _readExport(raw,"import-tf-msg");
+  if(!payload) return;
   if(payload.kind!=="taskforce"){
     _dataMsg("import-tf-msg","error",`This is a <strong>${esc(payload.kind)}</strong> export, not a task force export. Use the appropriate importer.`); return;
   }
@@ -6929,105 +6717,9 @@ function doImportTF() {
 
 function importTF(payload) {
   const d = payload.data;
-  if(!d || !d.taskForce) return null;
-  _normalizeBundle(d);
-
-  // 1. Merge factions (dedup by name)
-  const facById = new Map((state.customFactions||[]).map(f=>[f.id,f]));
-  const facByName = new Map((state.customFactions||[]).map(f=>[String(f.name).toLowerCase(),f]));
-  const facIdMap = {};
-  (d.customFactions||[]).forEach(f=>{
-    const k = String(f.name||"").toLowerCase();
-    const ex = facByName.get(k);
-    if(ex){ facIdMap[f.id]=ex.id; return; }
-    let newId = (!safeImportId(f.id)||facById.has(f.id)) ? "fac_"+uid() : f.id;
-    const nf = Object.assign({},f,{id:newId});
-    state.customFactions.push(nf); facById.set(newId,nf); facByName.set(k,nf);
-    facIdMap[f.id]=newId;
-  });
-  const remapFac = id=>(id&&facIdMap[id])?facIdMap[id]:id;
-
-  // 2. Merge traits (dedup by name)
-  const traitByName = new Map((state.customTraits||[]).map(t=>[String(t.name).toLowerCase(),t]));
-  const traitById = new Set((state.customTraits||[]).map(t=>t.id));
-  (d.customTraits||[]).forEach(t=>{
-    const k = String(t.name||"").toLowerCase();
-    if(traitByName.has(k)) return;
-    let newId = (!safeImportId(t.id)||traitById.has(t.id)) ? uid() : t.id;
-    const nt = Object.assign({},t,{id:newId});
-    if(nt.faction) nt.faction=remapFac(nt.faction);
-    if(Array.isArray(nt.reqs)) nt.reqs=nt.reqs.map(r=>(r&&r.type==="faction"&&Array.isArray(r.vals))?Object.assign({},r,{vals:r.vals.map(remapFac)}):r);
-    state.customTraits.push(nt); traitByName.set(k,nt); traitById.add(newId);
-  });
-
-  // 3. Merge units (dedup by name+faction combo)
-  const unitByIdMap = new Map((state.customUnits||[]).map(u=>[u.id,u]));
-  const unitKey = u=>String(u.name||"").toLowerCase()+"||"+String(u.faction||"").toLowerCase();
-  const unitKeyToId = new Map((state.customUnits||[]).map(u=>[unitKey(u),u.id]));
-  const unitIdMap = {};
-  (d.customUnits||[]).forEach(u=>{
-    const nu = Object.assign({},u,{faction:remapFac(u.faction)});
-    const k = unitKey(nu);
-    if(unitKeyToId.has(k)){ unitIdMap[u.id]=unitKeyToId.get(k); return; }
-    let newId = (!safeImportId(nu.id)||unitByIdMap.has(nu.id)) ? "custom_"+uid() : nu.id;
-    nu.id=newId;
-    if(typeof migrateCustomUnit==="function") migrateCustomUnit(nu);
-    state.customUnits.push(nu); unitByIdMap.set(newId,nu); unitKeyToId.set(k,newId);
-    unitIdMap[u.id]=newId;
-  });
-  const remapUnit = id=>(id&&unitIdMap[id])?unitIdMap[id]:id;
-
-  // 4. Merge custom TF types (dedup by name)
-  const tfTypeByName = new Map((state.customTFTypes||[]).map(t=>[String(t.name).toLowerCase(),t]));
-  const tfTypeById = new Map((state.customTFTypes||[]).map(t=>[t.id,t]));
-  const tfTypeIdMap = {};
-  (d.customTFTypes||[]).forEach(t=>{
-    const k = String(t.name||"").toLowerCase();
-    const ex = tfTypeByName.get(k);
-    if(ex){ tfTypeIdMap[t.id]=ex.id; return; }
-    let newId = (!safeImportId(t.id)||tfTypeById.has(t.id)) ? "ctft_"+uid() : t.id;
-    const nt = Object.assign({},t,{id:newId});
-    state.customTFTypes.push(nt); tfTypeByName.set(k,nt); tfTypeById.set(newId,nt);
-    tfTypeIdMap[t.id]=newId;
-  });
-  const remapTFType = id=>(id&&tfTypeIdMap[id])?tfTypeIdMap[id]:id;
-
-  // 5. Merge custom tactical assets (dedup by name)
-  const assetByName = new Map((state.customTacticalAssets||[]).map(a=>[String(a.name).toLowerCase(),a]));
-  const assetById = new Map((state.customTacticalAssets||[]).map(a=>[a.id,a]));
-  const assetIdMap = {};
-  (d.customTacticalAssets||[]).forEach(a=>{
-    const k = String(a.name||"").toLowerCase();
-    const ex = assetByName.get(k);
-    if(ex){ assetIdMap[a.id]=ex.id; return; }
-    let newId = (!safeImportId(a.id)||assetById.has(a.id)) ? uid() : a.id;
-    const na = Object.assign({},a,{id:newId});
-    state.customTacticalAssets.push(na); assetByName.set(k,na); assetById.set(newId,na);
-    assetIdMap[a.id]=newId;
-  });
-  const remapTacAsset = raw=>{
-    if(!raw) return raw;
-    if(raw.startsWith("custom_")){ const bare=raw.slice(7); return "custom_"+(assetIdMap[bare]||bare); }
-    return raw;
-  };
-
-  // 6. Import the task force with a fresh ID
-  const orig = d.taskForce;
-  const newTF = Object.assign({},orig,{
-    id:"tf_"+uid(),
-    tfType:remapTFType(orig.tfType),
-    tacAsset:remapTacAsset(orig.tacAsset),
-    faction:remapFac(orig.faction),
-    units:(orig.units||[]).map(slot=>Object.assign({},slot,{
-      id:"slot_"+uid(),
-      unitId:remapUnit(slot.unitId),
-      transport:slot.transport?remapUnit(slot.transport):slot.transport
-    }))
-  });
-  state.taskForces.push(newTF);
-  _migrateState();
-  saveState();
-  return newTF;
+  if(!d.taskForce) return null;
+  _mergeBundle(Object.assign({}, d, { taskForces:[d.taskForce], armies:[], expeditionaryForces:[] }));
+  return state.taskForces.at(-1);
 }
 
 // ============================================================
@@ -10320,12 +10012,8 @@ function _parseImportForceText() {
   if(prev) prev.style.display = "none";
   const raw = ta && ta.value.trim();
   if(!raw) return;
-  let payload;
-  try { payload = JSON.parse(raw); }
-  catch(e){ _dataMsg("import-force-msg","error","Not valid JSON - check for missing brackets or commas."); return; }
-  if(!payload||payload.app!=="laserstorm-army-builder"||!payload.data){
-    _dataMsg("import-force-msg","error","This doesn't look like a LaserStorm export - missing required fields."); return;
-  }
+  const payload = _readExport(raw,"import-force-msg");
+  if(!payload) return;
   if(payload.kind!=="force"){
     _dataMsg("import-force-msg","error",`This is a <strong>${esc(payload.kind)}</strong> export, not a force export. Use the appropriate importer.`); return;
   }
@@ -10363,150 +10051,9 @@ function doImportForce() {
 
 function importForce(payload) {
   const d = payload.data;
-  if(!d || !d.force) return null;
-  _normalizeBundle(d);
-
-  // 1. Merge factions (dedup by name)
-  const facById = new Map((state.customFactions||[]).map(f=>[f.id,f]));
-  const facByName = new Map((state.customFactions||[]).map(f=>[String(f.name).toLowerCase(),f]));
-  const facIdMap = {};
-  (d.customFactions||[]).forEach(f=>{
-    const k = String(f.name||"").toLowerCase();
-    const ex = facByName.get(k);
-    if(ex){ facIdMap[f.id]=ex.id; return; }
-    let newId = (!safeImportId(f.id)||facById.has(f.id)) ? "fac_"+uid() : f.id;
-    const nf = Object.assign({},f,{id:newId});
-    state.customFactions.push(nf); facById.set(newId,nf); facByName.set(k,nf);
-    facIdMap[f.id]=newId;
-  });
-  const remapFac = id=>(id&&facIdMap[id])?facIdMap[id]:id;
-
-  // 2. Merge traits (dedup by name)
-  const traitByName = new Map((state.customTraits||[]).map(t=>[String(t.name).toLowerCase(),t]));
-  const traitById = new Set((state.customTraits||[]).map(t=>t.id));
-  (d.customTraits||[]).forEach(t=>{
-    const k = String(t.name||"").toLowerCase();
-    if(traitByName.has(k)) return;
-    let newId = (!safeImportId(t.id)||traitById.has(t.id)) ? uid() : t.id;
-    const nt = Object.assign({},t,{id:newId});
-    if(nt.faction) nt.faction=remapFac(nt.faction);
-    if(Array.isArray(nt.reqs)) nt.reqs=nt.reqs.map(r=>(r&&r.type==="faction"&&Array.isArray(r.vals))?Object.assign({},r,{vals:r.vals.map(remapFac)}):r);
-    state.customTraits.push(nt); traitByName.set(k,nt); traitById.add(newId);
-  });
-
-  // 3. Merge units (dedup by name+faction combo)
-  const unitMap = new Map((state.customUnits||[]).map(u=>[u.id,u]));
-  const unitKey = u=>String(u.name||"").toLowerCase()+"||"+String(u.faction||"").toLowerCase();
-  const unitKeyToId = new Map((state.customUnits||[]).map(u=>[unitKey(u),u.id]));
-  const unitIdMap = {};
-  (d.customUnits||[]).forEach(u=>{
-    const nu = Object.assign({},u,{faction:remapFac(u.faction)});
-    const k = unitKey(nu);
-    if(unitKeyToId.has(k)){ unitIdMap[u.id]=unitKeyToId.get(k); return; }
-    let newId = (!nu.id||unitMap.has(nu.id)) ? "custom_"+uid() : nu.id;
-    nu.id=newId;
-    if(typeof migrateCustomUnit==="function") migrateCustomUnit(nu);
-    state.customUnits.push(nu); unitMap.set(newId,nu); unitKeyToId.set(k,newId);
-    unitIdMap[u.id]=newId;
-  });
-  const remapUnit = id=>(id&&unitIdMap[id])?unitIdMap[id]:id;
-
-  // 4. Merge custom TF types (dedup by name)
-  const tfTypeByName = new Map((state.customTFTypes||[]).map(t=>[String(t.name).toLowerCase(),t]));
-  const tfTypeById = new Map((state.customTFTypes||[]).map(t=>[t.id,t]));
-  const tfTypeIdMap = {};
-  (d.customTFTypes||[]).forEach(t=>{
-    const k = String(t.name||"").toLowerCase();
-    const ex = tfTypeByName.get(k);
-    if(ex){ tfTypeIdMap[t.id]=ex.id; return; }
-    let newId = (!safeImportId(t.id)||tfTypeById.has(t.id)) ? "ctft_"+uid() : t.id;
-    const nt = Object.assign({},t,{id:newId});
-    state.customTFTypes.push(nt); tfTypeByName.set(k,nt); tfTypeById.set(newId,nt);
-    tfTypeIdMap[t.id]=newId;
-  });
-  const remapTFType = id=>(id&&tfTypeIdMap[id])?tfTypeIdMap[id]:id;
-
-  // 5. Merge custom tactical assets (dedup by name)
-  const assetByName = new Map((state.customTacticalAssets||[]).map(a=>[String(a.name).toLowerCase(),a]));
-  const assetById = new Map((state.customTacticalAssets||[]).map(a=>[a.id,a]));
-  const assetIdMap = {};
-  (d.customTacticalAssets||[]).forEach(a=>{
-    const k = String(a.name||"").toLowerCase();
-    const ex = assetByName.get(k);
-    if(ex){ assetIdMap[a.id]=ex.id; return; }
-    let newId = (!safeImportId(a.id)||assetById.has(a.id)) ? uid() : a.id;
-    const na = Object.assign({},a,{id:newId});
-    state.customTacticalAssets.push(na); assetByName.set(k,na); assetById.set(newId,na);
-    assetIdMap[a.id]=newId;
-  });
-  const remapTacAsset = raw=>{
-    if(!raw) return raw;
-    if(raw.startsWith("custom_")){ const bare=raw.slice(7); return "custom_"+(assetIdMap[bare]||bare); }
-    return raw;
-  };
-
-  // 6. Import task forces with fresh IDs (always new)
-  const tfIdMap = {};
-  const slotIdMap = {};   // keyed "<oldTfId>|<oldSlotId>" - slot ids repeat across exports
-  (d.taskForces||[]).forEach(tf=>{
-    const newTFId = "tf_"+uid();
-    tfIdMap[tf.id]=newTFId;
-    const newTF = Object.assign({},tf,{
-      id:newTFId,
-      tfType:remapTFType(tf.tfType),
-      tacAsset:remapTacAsset(tf.tacAsset),
-      faction:remapFac(tf.faction),
-      units:(tf.units||[]).map(slot=>{
-        const sid = "slot_"+uid(); slotIdMap[tf.id+"|"+slot.id]=sid;
-        return Object.assign({},slot,{
-          id:sid,
-          unitId:remapUnit(slot.unitId),
-          transport:slot.transport?remapUnit(slot.transport):slot.transport
-        });
-      })
-    });
-    state.taskForces.push(newTF);
-  });
-  const remapTF = id=>(id&&tfIdMap[id])?tfIdMap[id]:id;
-
-  // 7. Import armies with fresh IDs, remapping all internal references
-  const armyIdMap = {};
-  (d.armies||[]).forEach(orig=>{
-    const newArmyId = "army_"+uid();
-    armyIdMap[orig.id]=newArmyId;
-    const newArmy = Object.assign({},orig,{
-      id:newArmyId,
-      faction:remapFac(orig.faction),
-      taskForceIds:(orig.taskForceIds||[]).map(remapTF),
-      battleGroups:(orig.battleGroups||[]).map(bg=>Object.assign({},bg,{
-        id:"bg_"+uid(),
-        entries:(bg.entries||[]).map(e=>{
-          const ne = Object.assign({},e,{id:"e_"+uid()});
-          if(ne.tfId){ if(ne.slotId) ne.slotId=slotIdMap[ne.tfId+"|"+ne.slotId]||ne.slotId; ne.tfId=remapTF(ne.tfId); }
-          if(ne.unitId) ne.unitId=remapUnit(ne.unitId);
-          if(ne.transport) ne.transport=remapUnit(ne.transport);
-          return ne;
-        })
-      }))
-    });
-    state.armies.push(newArmy);
-  });
-  const remapArmy = id=>(id&&armyIdMap[id])?armyIdMap[id]:id;
-
-  // 8. Import the force with a fresh ID, remapping army references
-  const orig = d.force;
-  const newForce = Object.assign({},orig,{
-    id:"ef_"+uid(),
-    armyGroups:(orig.armyGroups||[]).map(ag=>Object.assign({},ag,{
-      id:"ag_"+uid(),
-      armyIds:(ag.armyIds||[]).map(remapArmy)
-    }))
-  });
-  if(!state.expeditionaryForces) state.expeditionaryForces=[];
-  state.expeditionaryForces.push(newForce);
-  _migrateState();
-  saveState();
-  return newForce;
+  if(!d.force) return null;
+  _mergeBundle(Object.assign({}, d, { expeditionaryForces:[d.force] }));
+  return state.expeditionaryForces.at(-1);
 }
 
 // ============================================================

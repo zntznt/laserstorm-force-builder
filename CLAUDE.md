@@ -260,6 +260,14 @@ through everything.
     dedup library items by name; `importSelection()` gives containers — task
     forces/armies/forces — fresh IDs with remapped refs). `army` exports are
     still imported from the Armies page.
+  - **Untrusted data gate.** `_readExport()` (pasted/uploaded files) and
+    `loadState()` pass everything through `_cleanBundle()`: ids, enums and
+    unknown strings are stripped to inert characters, numeric fields become
+    numbers, malformed list items are dropped. Only the `_FREE_TEXT` fields
+    keep every character. **Adding a stored field?** Free text goes in
+    `_FREE_TEXT` (and must be `esc()`'d when rendered), a number in `_NUMERIC`.
+  - **One merge.** `_mergeBundle()` does the dedupe, fresh ids and remapping for
+    every importer except the full restore. Add new references there, once.
 - **Per-army export/import** — Export/Import buttons on the Armies page.
   `collectArmyBundle()` gathers the army plus **all dependencies**: its task
   forces, custom TF types, tactical assets, custom units, those units'
@@ -306,8 +314,13 @@ through everything.
 
 ## Verifying changes
 
-Because the app is one file with no tests, the reliable way to confirm a
-change works is to **drive it in a browser with Playwright**: serve the
+Imports, saved data and recovery have tests that need nothing but Node:
+
+```bash
+node --test tools/data_safety.test.js
+```
+
+For everything else, the reliable way to confirm a change works is to **drive it in a browser with Playwright**: serve the
 file, seed localStorage, exercise the feature, screenshot, and assert on
 DOM/state. Save screenshots to `/tmp/design_*.png` when a visual record is
 useful. Filter out the CDN cert console errors noted above.
