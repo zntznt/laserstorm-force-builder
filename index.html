@@ -5214,7 +5214,9 @@ function saveCustomTrait() {
   if(clash) { showFieldErr("ct-name","A trait with this name already exists."); return; }
   // A text field: a number field turns 0,5 into 5 or 0.5, depending on the browser's language
   const costText = document.getElementById("ct-cost").value.trim();
-  if(costText && !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(costText)) { showFieldErr("ct-cost","Enter a number with a dot, like 0.5."); return; }
+  const saved = editingCustomTraitId && state.customTraits.find(t=>t.id===editingCustomTraitId)?.cost;
+  const untouched = Number.isFinite(saved) && costText===String(saved);   // one from a file can read 1e-7
+  if(costText && !untouched && !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(costText)) { showFieldErr("ct-cost","Enter a number with a dot, like 0.5."); return; }
   const cost = parseFloat(costText)||0;
   const type = document.getElementById("ct-type").value;
   const description = document.getElementById("ct-description").value.trim();

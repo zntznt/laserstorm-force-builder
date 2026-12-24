@@ -112,6 +112,31 @@ for (const [typed, cost] of [['0.5', 0.5], ['.5', 0.5], ['-0.5', -0.5], ['+1', 1
     assert.deepEqual(await savedCosts(), [cost, cost]);
   });
 }
+// Too small or too large to be written without an "e", which nobody may type
+for (const cost of [1e-7, -2.5e-7, 1e21, 0.1 + 0.2]) {
+  test(`an imported trait cost of ${cost} survives an edit of something else`, async () => {
+    const bundle = { customTraits: [{ id: 't1', name: 'Zeal', cost, description: 'old', type: 'both', reqs: [] }],
+      customUnits: [unit('u1', 'Zealots', { standTraits: [['Zeal', cost, 'old']], weapons: [{ name: '', mode: 'gp', type: 'p', range: 10, shots: 2, impact: 1, traits: [['Zeal', cost, 'old']] }] })] };
+    await page.click('#tab-data');
+    await page.setInputFiles('#import-file', { name: 'x.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ app: 'laserstorm-army-builder', kind: 'selection', version: 1, data: bundle })) });
+    await page.click('#import-btn:enabled');
+    const read = () => page.evaluate(() => {
+      const { customTraits: [t], customUnits: [u] } = JSON.parse(localStorage.getItem('ls_army_builder'));
+      return { costs: [t.cost, u.standTraits[0][1], u.weapons[0].traits[0][1]], points: calcPoints(u), text: [t.description, u.standTraits[0][2]] };
+    });
+    const was = await read();
+    assert.deepEqual(was.costs, [cost, cost, cost]);
+    await page.evaluate(() => { openCustomTraitModal(); editCustomTrait(state.customTraits[0].id); });
+    await page.fill('#ct-description', 'new');
+    await page.click('#ct-save-btn');
+    assert.deepEqual(await read(), { ...was, text: ['new', 'new'] });
+    await page.evaluate(() => editCustomTrait(state.customTraits[0].id));
+    await enterCost('1e-6');   // typing one is still refused
+    assert.equal(await page.locator(COST + '-err.visible').count(), 1);
+    assert.deepEqual((await read()).costs, was.costs);
+  });
+}
 test('a trait from a file without a cost can still be edited', async () => {
   await editZeal(undefined);
   assert.equal(await page.inputValue(COST), '0');
