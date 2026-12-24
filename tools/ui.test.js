@@ -888,6 +888,186 @@ test('unsaved work that undo set aside is not saved over what came back', async 
   assert.equal((await guards()).speed, 4);
 });
 
+// Guards pay 3 (with their own text) and 4 for a trait that lists at 1.
+async function openOwn() {
+  await openGuards();
+  await page.addInitScript(() => window.addEventListener('storage', e => { if (window.busy) e.stopImmediatePropagation(); }));   // before the app's own
+  await page.reload();
+  await page.evaluate(() => { const u = state.customUnits[0]; u.standTraits = [['Zeal', 3, 'own text']]; u.weapons[0].traits = [['Zeal', 4, 'x']]; saveState(); resetBuilder(); });
+}
+const openDraft = async () => { await openOwn(); await page.evaluate(() => { editUnit('custom_1'); deleteCustomUnit('custom_1'); }); };
+const formTraits = () => page.evaluate(() => [currentBuilderTraits, ...builderWeapons.map(w => w.traits)].map(l => l.filter(t => t[0] === 'Zeal').map(t => t.slice(1, 3).join(' ')).join()));
+const OWN = ['3 own text', '4 x'];
+const armyChange = () => page.evaluate(() => { state.armies[0].name = 'Mine'; saveState(); });
+const other = async () => { await armyChange(); await undo(); };   // a change made and taken back: all units are read anew
+// Another tab saves before this one hears of it, this one changes something too, and the user keeps this version.
+async function conflict(theirs, mine) {
+  await page.evaluate(() => { window.busy = true; });
+  const tab = await page.context().newPage();
+  await tab.goto(page.url());
+  await tab.evaluate(theirs);
+  await tab.close();
+  await mine();
+  await page.evaluate(() => { window.busy = false; });
+  await page.click('#unsaved-use'); await page.click('#unsaved-use');   // it asks first
+  assert.equal(await page.isVisible('#unsaved-banner'), false);
+}
+const repickStand = async () => {
+  await page.evaluate(() => openTraitPicker('stand'));
+  await pick('Zeal').locator('input').uncheck(); await pick('Zeal').locator('input').check();
+  await page.keyboard.press('Escape');
+};
+const theirPrice = () => { state.customTraits[0].cost = 3; state.customTraits[0].description = 'theirs'; saveState(); };
+const bringBack = () => page.click('[onclick="bringBackUnit()"]');
+test('a unit keeps its own cost through another tab\'s version whose list price is the same', async () => {
+  await openDraft();
+  await conflict(theirPrice, armyChange);
+  await undo();   // their version
+  assert.deepEqual(await formCosts(), [3, 4]);
+  await undo();   // back to where this tab began
+  assert.deepEqual(await formTraits(), OWN);
+  await update();
+  assert.deepEqual((await page.evaluate(() => state.customUnits.at(-1).standTraits[0])).slice(0, 3), ['Zeal', 3, 'own text']);
+});
+test('a unit at the list price follows another tab\'s version, and back', async () => {
+  await openDraft();
+  await page.evaluate(() => { currentBuilderTraits = [['Zeal', 1, 'x']]; calculateBuilder(); });
+  await conflict(theirPrice, armyChange);
+  await undo();
+  assert.deepEqual(await formTraits(), ['3 theirs', '4 theirs']);
+  await undo();
+  assert.deepEqual(await formTraits(), ['1 x', '4 x']);
+});
+test('a trait picked anew in another tab\'s version has the list price after the next undo', async () => {
+  await openDraft();
+  await conflict(theirPrice, armyChange);
+  await undo();
+  await repickStand();
+  await undo();
+  assert.deepEqual(await formTraits(), ['1 x', '4 x']);
+});
+test('a unit set aside keeps its own cost through another tab\'s version', async () => {
+  await openOwn();
+  await page.evaluate(() => editUnit('custom_1'));
+  await page.fill('#b-speed', '7');
+  await page.evaluate(() => editUnit('custom_2'));
+  await conflict(theirPrice, armyChange);
+  await undo(); await undo();
+  await bringBack();
+  assert.deepEqual(await formTraits(), OWN);
+});
+test('trait edits on both sides of a conflict are each taken back', async () => {
+  await openDraft();
+  await conflict(() => { state.armies[0].name = 'Theirs'; saveState(); }, async () => { await setTrait('2'); await setTrait('6'); });
+  await undo();
+  await undo();
+  assert.deepEqual(await formTraits(), ['2 x', '2 x']);
+  await undo();
+  assert.deepEqual(await formTraits(), OWN);
+});
+for (const [what, before, mine] of [
+  ['a trait edit before a conflict', async () => {}, async () => { await setTrait('2'); await repickStand(); }],
+  ['a trait edit', async () => { await armyChange(); await setTrait('2'); await repickStand(); await undo(); }, null],
+]) {
+  test(`a trait picked anew after ${what} has the list price again after two undos`, async () => {
+    await openDraft();
+    await before();
+    if (mine) { await conflict(() => { state.armies[0].name = 'Theirs'; saveState(); }, mine); await undo(); }
+    await undo();
+    assert.deepEqual(await formTraits(), ['1 x', '4 x']);
+  });
+}
+test('undoing a restore still gives own costs back with another tab\'s version in between', async () => {
+  await openDraft();
+  await restore(b => { b.customTraits[0].cost = 3; b.customTraits[0].description = 'backup'; });
+  await conflict(() => { state.customTraits[0].cost = 5; saveState(); }, async () => { await armyChange(); await undo(); });
+  await undo();   // their version
+  await undo();   // the restore
+  assert.deepEqual(await formTraits(), OWN);
+});
+test('a trait edit the other tab knew stays in its version', async () => {
+  await openDraft();
+  await setTrait('2');
+  await conflict(() => { state.customTraits[0].cost = 1; saveState(); }, armyChange);
+  await undo();
+  assert.deepEqual(await formTraits(), ['1 x', '1 x']);
+  await undo();
+  assert.deepEqual(await formTraits(), ['2 x', '2 x']);
+  await undo();
+  assert.deepEqual(await formTraits(), OWN);
+});
+const saveNew = async () => { await page.fill('#b-name', 'Second'); await page.click('#b-new-btn'); };
+for (const [how, between] of [
+  ['nothing', async () => {}],
+  ['another undo', other],
+  ['two undos', async () => { await other(); await other(); }],
+  ['an import that did not fit', () => page.evaluate(() => { try { _atomicImport(() => { state.armies[0].name = 'Imported'; saveState(); throw new Error('no'); }); } catch (e) {} })],
+  ['a unit deleted and brought back', async () => { await page.evaluate(() => deleteCustomUnit('custom_1')); await undo(); }],
+]) {
+  test(`a copy whose saving was undone gets its costs back, with ${how} after the trait edit`, async () => {
+    await openOwn();
+    await setTrait('2');
+    await between();
+    await page.evaluate(() => editUnit('custom_1'));
+    await saveNew();
+    await undo();
+    assert.deepEqual(await formTraits(), ['2 x', '2 x']);
+    await undo();
+    assert.deepEqual(await formTraits(), OWN);
+    await update();
+    assert.deepEqual(await page.evaluate(() => state.customUnits.find(u => u.name === 'Second').standTraits[0].slice(0, 3)), ['Zeal', 3, 'own text']);
+  });
+}
+test('a copy without the first weapon gets the costs of the others back', async () => {
+  await openWeapons();   // 3, 4 and 5, at 2 now, and read anew
+  await page.evaluate(() => removeWeapon(0));
+  await saveNew();
+  await undo(); await undo();
+  assert.deepEqual(await allCosts(), [[3], [5]]);
+});
+test('a copy gets back what it paid before each of two trait edits', async () => {
+  await openOwn();
+  await setTrait('2'); await setTrait('6');
+  await other();
+  await page.evaluate(() => editUnit('custom_1'));
+  await saveNew();
+  await undo(); await undo();
+  assert.deepEqual(await formTraits(), ['2 x', '2 x']);
+  await undo();
+  assert.deepEqual(await formTraits(), OWN);
+});
+test('a copy gets its costs back when a later trait edit was undone before', async () => {
+  await openOwn();
+  await setTrait('2'); await setTrait('6'); await undo();
+  await other();
+  await page.evaluate(() => editUnit('custom_1'));
+  await saveNew();
+  await undo(); await undo();
+  assert.deepEqual(await formTraits(), OWN);
+});
+test('a copy set aside gets its costs back', async () => {
+  await openOwn();
+  await setTrait('2');
+  await other();
+  await page.evaluate(() => editUnit('custom_1'));
+  await saveNew();
+  await undo();
+  await page.evaluate(() => editUnit('custom_2'));
+  await undo();
+  await bringBack();
+  assert.deepEqual(await formTraits(), OWN);
+});
+test('a trait picked anew on a copy has the list price after undo', async () => {
+  await openOwn();
+  await setTrait('2');
+  await other();
+  await page.evaluate(() => editUnit('custom_1'));
+  await repickStand();
+  await saveNew();
+  await undo(); await undo();
+  assert.deepEqual(await formTraits(), ['1 x', '4 x']);
+});
+
 // -------------------------------------------------------------- phone cards
 for (const width of [320, 361, 375, 390, 414, 640]) {
   test(`every value on a mechanized card is readable at ${width}px`, async () => {

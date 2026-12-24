@@ -1893,7 +1893,9 @@ function migrateCustomUnit(u) {
 }
 // ── Undo stack ───────────────────────────────────────────────────────────
 const _UNDO_LIMIT = 30;
-const _undoStack = [];   // {json, trait}: the data before a change, and the edit if it was one of a trait
+// {json, trait, was, other}: the data before a change; the edit, if it was one of a trait; what
+// json can't hold of the units in it (see _traitWas); whether another tab made that version.
+const _undoStack = [];
 
 const _EMPTY_STATE = JSON.stringify({schemaVersion:SCHEMA_VERSION,customUnits:[],customFactions:[],customTraits:[],customTFTypes:[],customTacticalAssets:[],taskForces:[],armies:[],expeditionaryForces:[],tfTemplates:[]});
 
@@ -1975,7 +1977,7 @@ function _showUnsavedNotice() {
 function useThisVersion() {
   if (_unsavedJSON === null) return;
   const other = localStorage.getItem("ls_army_builder");
-  if (other !== null) { _undoStack.push({ json:other }); _updateUndoBtn(); }
+  if (other !== null) { _undoStack.push({ json:other, other:true }); _updateUndoBtn(); }
   _diskJSON = other;
   _store(_unsavedJSON);
 }
@@ -1985,10 +1987,11 @@ function saveState() {
   _calcPtsCache = null;
   _slotAssignedMap = null;
   const prev = _unsavedJSON || _diskJSON || _EMPTY_STATE;
-  _undoStack.push({ json:prev });
+  _undoStack.push({ json:prev, was:_libraryWas });
   if (_undoStack.length > _UNDO_LIMIT) _undoStack.shift();
   _updateUndoBtn();
   _store(JSON.stringify(state));
+  _libraryWas = _readWas();
   const _bm = _loadBackupMeta();
   _bm.saves = (_bm.saves || 0) + 1;
   _saveBackupMeta(_bm);
@@ -2011,7 +2014,9 @@ function undoState() {
   const { customUnits, customTraits } = state;
   _DATA_KEYS.forEach(k => { state[k] = saved[k] || []; });
   _migrateState();
-  _syncBuilder(customUnits, customTraits, step);
+  _giveWas(step.was);
+  // From another tab's version the next undo leads back into this tab's own past
+  _syncBuilder(customUnits, customTraits, step, step.other && _undoStack.at(-1));
   _saveBackupMeta(Object.assign({}, record, { saves:(record.saves||0)+(undoesRestore ? 0 : 1) }));   // an undo is a change too
   _updateUndoBtn();
   _rerenderCurrentPage();
@@ -3582,7 +3587,7 @@ function safeImportId(id){ return typeof id==="string" && /^[A-Za-z0-9_.:-]{1,64
 // they render, so restoring memory alone would leave the bad save on disk.
 function _atomicImport(fn){
   _importNotes = [];
-  const snapshot = JSON.stringify(state), history = _undoStack.slice();
+  const snapshot = JSON.stringify(state), history = _undoStack.slice(), was = _libraryWas;
   const stored = ["ls_army_builder", _BACKUP_KEY].map(k=>[k, localStorage.getItem(k)]);
   const unsaved = _unsavedJSON, disk = _diskJSON;
   _storeFailed = false;
@@ -3593,6 +3598,7 @@ function _atomicImport(fn){
   }
   catch(e){
     Object.assign(state, JSON.parse(snapshot));
+    _giveWas(was);
     _unitIdCache=null; _calcPtsCache=null; _slotAssignedMap=null;
     _undoStack.splice(0, _undoStack.length, ...history);
     _updateUndoBtn();
@@ -4074,6 +4080,12 @@ let _keptUnits = [];           // {unit, editing, formId, why}, latest last
 // {edit, was}. A copy has to take that along, also when a unit is set aside.
 const _traitWas = new WeakMap();
 const _likeTrait = (copy, t) => { if(_traitWas.has(t)) _traitWas.set(copy, _traitWas.get(t)); return copy; };
+// The library is read anew from text by an undo, which has none of that: each step
+// keeps it by the entry's place, for copies made of a unit afterwards.
+let _libraryWas;   // as of the last save
+const _eachEntry = f => state.customUnits.forEach(u=>[u.standTraits, ...(u.weapons||[]).map(w=>w.traits)].forEach((l,i)=>(l||[]).forEach((t,j)=>f(t, [u.id,i,j].join()))));
+function _readWas() { const was = new Map(); _eachEntry((t,at)=>{ if(_traitWas.has(t)) was.set(at, _traitWas.get(t)); }); return was; }
+function _giveWas(was) { _libraryWas = was; if(was) _eachEntry((t,at)=>{ if(was.has(at)) _traitWas.set(t, was.get(at)); }); }
 // Which weapon of the library's unit one in the form is. Its place in the form
 // doesn't tell: weapons before it can be removed. A new weapon has none.
 const _weaponAt = new WeakMap();
@@ -4140,7 +4152,8 @@ function _syncBuilder(oldUnits, oldTraits, undone, made) {
     const o = oldTraits.find(o=>traitNameEq(o.name,t[0])), n = o && state.customTraits.find(n=>n.id===o.id);
     if(!n || json(o)===json(n)) return t;
     const next = _likeTrait([n.name, t[1]===(o.cost||0) ? n.cost||0 : t[1], n.description, ...t.slice(3)], t);
-    if(made) _traitWas.set(next, { edit:made, was:_likeTrait(t.slice(), t) });
+    // One that was there before a trait edit knows already; one that doesn't was picked after it
+    if(made && !made.trait && _traitWas.get(t)?.edit!==made) _traitWas.set(next, { edit:made, was:_likeTrait(t.slice(), t) });
     return next;
   };
   const lists = (u, id) => {

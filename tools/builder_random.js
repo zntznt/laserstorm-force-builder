@@ -88,12 +88,21 @@ function play([seed, steps]) {
       window.dispatchEvent(new StorageEvent('storage', { key: 'ls_army_builder', newValue: 'x' }));
       past.length = 0; touches++; log.push('other tab: ' + what);
     },
+    conflict() {   // both tabs changed something, and this one's version is kept
+      const s = JSON.parse(localStorage.getItem('ls_army_builder')), t = any(s.customTraits); if (!t) return;
+      t.cost = any([1, 3, 4, 7].filter(c => c !== t.cost));   // often what a unit pays on its own
+      localStorage.setItem('ls_army_builder', JSON.stringify(s));
+      change('conflict', () => { state.armies.push({ id: 'x' + ++names, name: 'x', bgCount: 1, armyType: 'tf', taskForceIds: [], battleGroups: [] }); saveState(); });
+      useThisVersion();
+      past.push({ library: JSON.stringify([s.customUnits, s.customTraits, s.customFactions, s.armies]) });
+      if (R(2)) return OPS.undo() || OPS.undo();   // through the other version and back
+    },
     restore() {
       if (R(2)) { backup = JSON.stringify(state); log.push('backup'); return; }
       change('restore', () => { _pendingImport = { kind: 'full', data: _cleanBundle(JSON.parse(backup)) }; _fullImportArmed = true; doImport(); });
     },
   };
-  const often = ['trait', 'trait', 'trait', 'trait', 'undo', 'undo', 'undo', 'undo', 'type', 'open', 'open', 'save', 'saveNew', 'saveNew', 'pick', 'pick', 'bringBack', 'reset', 'copy', 'remove', 'weapon', 'cut', 'cut', 'class'];
+  const often = ['trait', 'trait', 'trait', 'trait', 'undo', 'undo', 'undo', 'undo', 'type', 'open', 'open', 'save', 'saveNew', 'saveNew', 'pick', 'pick', 'bringBack', 'reset', 'copy', 'remove', 'weapon', 'cut', 'cut', 'class', 'conflict'];
   const wrong = () => {
     const u = editingUnitId && state.customUnits.find(u => u.id === editingUnitId), f = gatherBuilderUnit();
     if (editingUnitId && !u) return 'the form edits a unit that is gone';
