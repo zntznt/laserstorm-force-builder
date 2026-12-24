@@ -16,7 +16,8 @@ const SCRIPT = new vm.Script(HTML.slice(start, HTML.indexOf('\n</script>', start
 const KEY = 'ls_army_builder', RESCUE = 'ls_army_builder_corrupt';
 
 // store: shared between two boots to act as two tabs of one browser.
-function boot(store = {}) {
+// disk.free: characters the browser will still store beyond what is there now.
+function boot(store = {}, disk = { free: Infinity }) {
   const html = [], listeners = {}, byId = {};
   const el = id => {
     const classes = new Set(), props = {
@@ -39,8 +40,13 @@ function boot(store = {}) {
     open: () => ({ document: { write: h => html.push(String(h)), close() {}, open() {} }, focus() {}, print() {}, addEventListener() {} }),
     localStorage: {
       getItem: k => (k in store ? store[k] : null),
-      setItem: (k, v) => { store[k] = String(v); },
-      removeItem: k => { delete store[k]; },
+      setItem: (k, v) => {
+        const growth = String(v).length - (store[k] ?? '').length;
+        if (growth > disk.free) throw new Error('QuotaExceededError');
+        disk.free -= growth;
+        store[k] = String(v);
+      },
+      removeItem: k => { disk.free += (store[k] ?? '').length; delete store[k]; },
     },
     document: { getElementById: byIdGet, querySelector: () => null, querySelectorAll: () => [],
                 addEventListener() {}, createElement: () => el(), body: el(), documentElement: el() },
@@ -317,4 +323,134 @@ test('changes to unrelated keys, or a cleared save, leave the open tab alone', (
   a.listeners.storage?.({ key: KEY, newValue: null });
   assert.equal(a.state().customFactions.length, 1);
   assert.ok(a.run('_undoStack.length') > 0);
+});
+
+// ------------------------------------------------------------ full storage
+const unsaved = app => app.el('unsaved-banner').style.display === 'block';
+const addFaction = (app, name) => app.run(`state.customFactions.push({id:'fac_'+uid(),name:'${name}',icon:'flag',color:'#111111'}); saveState();`);
+const factions = data => data.customFactions.map(f => f.name);
+
+test('when storage is full the user is told and the change stays open', () => {
+  const disk = { free: Infinity }, app = boot({}, disk);
+  addFaction(app, 'saved');
+  assert.equal(unsaved(app), false);
+  disk.free = 0;
+  addFaction(app, 'too big');
+  assert.equal(unsaved(app), true);
+  assert.deepEqual(factions(app.state()), ['saved', 'too big']);
+  assert.deepEqual(factions(app.disk()), ['saved']);
+});
+test('once there is room again the next save stores everything and clears the notice', () => {
+  const disk = { free: 0 }, app = boot({}, disk);
+  addFaction(app, 'a');
+  disk.free = Infinity;
+  addFaction(app, 'b');
+  assert.equal(unsaved(app), false);
+  assert.deepEqual(factions(app.disk()), ['a', 'b']);
+});
+test('undo steps back through unsaved changes one at a time', () => {
+  const disk = { free: Infinity }, app = boot({}, disk);
+  addFaction(app, 'saved');
+  disk.free = 0;
+  addFaction(app, 'one'); addFaction(app, 'two');
+  app.run('undoState()');
+  assert.deepEqual(factions(app.state()), ['saved', 'one']);
+  assert.equal(unsaved(app), true);
+  app.run('undoState()');
+  assert.deepEqual(factions(app.state()), ['saved']);
+  assert.equal(unsaved(app), false);
+});
+for (const kind of KINDS) {
+  test(`a ${kind} import that does not fit changes nothing and says why`, () => {
+    const disk = { free: Infinity }, app = boot({}, disk);
+    addFaction(app, 'mine');
+    const before = { ...app.store };
+    disk.free = 0;
+    app.importFile(kind, bundleFor(kind));
+    assert.deepEqual(app.store, before);
+    assert.deepEqual(factions(app.state()), ['mine']);
+    assert.equal(unsaved(app), false);
+    const box = { army: 'import-army-msg', taskforce: 'import-tf-msg', force: 'import-force-msg' }[kind] || 'data-import-msg';
+    assert.match(app.el(box).innerHTML, /storage is full/);
+  });
+}
+test('a healthy older save is not mistaken for a damaged one when storage is full', () => {
+  const old = JSON.stringify(sample());   // no version stamp, so opening it writes a slightly longer one
+  const app = boot({ [KEY]: old }, { free: 0 });
+  assert.equal(app.store[KEY], old);
+  assert.equal(app.store[RESCUE], undefined);
+  assert.equal(app.state().customUnits.length, 2);
+});
+test('unsaved work survives another tab saving, and does not overwrite that tab', () => {
+  const store = {}, disk = { free: Infinity }, a = boot(store, disk), b = boot(store, disk);
+  disk.free = 0;
+  addFaction(a, 'unsaved in A');
+  disk.free = Infinity;
+  addFaction(b, 'saved in B');
+  a.listeners.storage({ key: KEY, newValue: store[KEY] });
+  assert.deepEqual(factions(a.state()), ['unsaved in A']);
+  addFaction(a, 'more in A');
+  assert.deepEqual(factions(b.disk()), ['saved in B']);
+  assert.equal(unsaved(a), true);
+});
+
+// --------------------------------------------------------- backup reminder
+const lastBackup = app => JSON.parse(app.store.ls_army_builder_backup ?? '{}').lastBackupAt;
+function readyToBackUp() {
+  const app = boot();
+  addFaction(app, 'x');
+  app.el('export-json-text').select = () => {};
+  return app;
+}
+const settle = () => new Promise(r => setImmediate(r));
+
+test('opening the backup window does not count as a backup', () => {
+  const app = readyToBackUp();
+  app.run('backupNudgeBackup()');
+  assert.ok(!lastBackup(app));
+});
+test('downloading the full backup counts, downloading anything else does not', () => {
+  const app = readyToBackUp();
+  app.run('exportSelectAll(); doExportSelection(); downloadExportJSON()');
+  assert.ok(!lastBackup(app));
+  app.run('doExportFullBackup(); downloadExportJSON()');
+  assert.ok(lastBackup(app));
+});
+test('copying counts only when the copy worked', async () => {
+  const app = readyToBackUp();
+  app.run('doExportFullBackup(); copyExportJSON()');   // no clipboard, as on plain http
+  await settle();
+  assert.ok(!lastBackup(app));
+  app.run('navigator.clipboard = { writeText: () => Promise.reject(new Error("blocked")) }; copyExportJSON()');
+  await settle();
+  assert.ok(!lastBackup(app));
+  app.run('navigator.clipboard = { writeText: () => Promise.resolve() }; copyExportJSON()');
+  await settle();
+  assert.ok(lastBackup(app));
+});
+
+// --------------------------------------------------- overwriting in the builder
+const units = app => app.disk().customUnits.map(u => u.name);
+function builderWith(first, next) {
+  const app = boot();
+  app.el('b-name').value = first; app.run('saveToLibrary()');
+  app.el('b-name').value = next; app.run('saveToLibrary()');
+  return app;
+}
+test('typing a new name over a saved unit does not replace it without asking', () => {
+  assert.deepEqual(units(builderWith('Pact Rifles', 'Pact Tanks')), ['Pact Rifles']);
+});
+test('the question offers to keep both', () => {
+  const app = builderWith('Pact Rifles', 'Pact Tanks');
+  assert.match(app.el('b-edit-hint').innerHTML, /Pact Rifles.*Pact Tanks/s);
+  app.run('saveAsNewUnit()');
+  assert.deepEqual(units(app), ['Pact Rifles', 'Pact Tanks']);
+});
+test('or to rename it, after which plain updates save straight away', () => {
+  const app = builderWith('Pact Rifles', 'Pact Tanks');
+  app.run('saveToLibrary(true)');
+  assert.deepEqual(units(app), ['Pact Tanks']);
+  assert.match(app.el('b-edit-hint').innerHTML, /Editing <strong>Pact Tanks/);
+  app.el('b-description').value = 'edited'; app.run('saveToLibrary()');
+  assert.equal(app.disk().customUnits[0].description, 'edited');
 });

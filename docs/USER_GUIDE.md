@@ -82,7 +82,7 @@ watch the **Calculated Points** panel update live. When you're happy, click
 
 ![The Unit Builder with a unit loaded](images/builder.png)
 
-Repeat for a few more units: a couple of fighting units, maybe a command unit,
+Click **Reset** for a blank form, then repeat for a few more units: a couple of fighting units, maybe a command unit,
 and some support. Each one lands in your **Unit Library**.
 
 ### Step 3 - Create a task force
@@ -160,7 +160,8 @@ the class can't take are grayed out.
 
 - **Save to Library** stores a brand-new unit.
 - When you're **editing** an existing unit, you instead get **Update Unit**
-  (save changes in place) and **Save as New Unit** (branch off a copy).
+  (save changes in place) and **Save as New Unit** (branch off a copy). If you
+  changed the name, the app asks whether to rename the unit or keep both.
 - **Reset** clears the form to start fresh.
 
 You can re-open any custom unit later with **Edit**, or duplicate one with
@@ -386,13 +387,21 @@ while since your last backup:
 
 ![The backup reminder banner](images/backup-nudge.png)
 
-- **Back up now** opens the Full Backup export.
+- **Back up now** opens the Full Backup export. The reminder goes away once you
+  download or copy it.
 - **Later** dismisses it for a while; it returns if you keep building without
   backing up.
 
 The Data tab also has a **Danger Zone** that erases everything - it asks for
 confirmation, and you should take a Full Backup first if there's any chance you'll
 want your work back.
+
+### If your changes can't be saved
+
+If the browser's storage is full, a notice says your latest changes are not
+saved. They stay open in that tab only, so click **Back up now** and download the
+file before closing it. Deleting things you no longer need makes room; the next
+change then saves everything.
 
 ### If your saved data is damaged
 

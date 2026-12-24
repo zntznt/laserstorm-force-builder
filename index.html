@@ -410,7 +410,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px soli
 }
 /* ── Backup reminder banner ───────────────────────────────────────────── */
 html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of sight behind the nav */
-#backup-nudge,#rescue-banner{display:none;max-width:1200px;margin:14px auto 0;padding:0 20px}
+#backup-nudge,#rescue-banner,#unsaved-banner{display:none;max-width:1200px;margin:14px auto 0;padding:0 20px}
 .backup-nudge-inner{display:flex;align-items:center;gap:12px;background:#1b1407;border:1px solid #ffb74d4d;border-radius:8px;padding:10px 14px}
 .backup-nudge-inner > .fa-solid{color:#ffb74d;font-size:15px;flex-shrink:0}
 .backup-nudge-text{flex:1;min-width:0;font-size:12.5px;color:#f0d4a8;line-height:1.45}
@@ -421,7 +421,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
 .backup-nudge-dismiss{background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:11px;font-weight:600;padding:6px 8px;white-space:nowrap;border-radius:6px;transition:color .15s}
 .backup-nudge-dismiss:hover{color:var(--text-primary)}
 @media(max-width:640px){
-  #backup-nudge,#rescue-banner{margin-top:10px;padding:0 10px}
+  #backup-nudge,#rescue-banner,#unsaved-banner{margin-top:10px;padding:0 10px}
   .backup-nudge-inner{flex-wrap:wrap;gap:8px}
   .backup-nudge-text{flex-basis:100%;font-size:12px}
   .backup-nudge-actions{width:100%;justify-content:flex-end}
@@ -452,6 +452,17 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
     <div class="backup-nudge-actions">
       <button class="backup-nudge-backup" onclick="downloadRescue()"><i class="fa-solid fa-download"></i> Download copy</button>
       <button class="backup-nudge-dismiss" onclick="confirmBtn(this,discardRescue)">Discard copy</button>
+    </div>
+  </div>
+</div>
+
+<!-- Shown while the browser refuses to store the latest changes -->
+<div id="unsaved-banner" role="alert">
+  <div class="backup-nudge-inner">
+    <i class="fa-solid fa-triangle-exclamation"></i>
+    <span class="backup-nudge-text"><strong>Your latest changes are not saved.</strong> They will be lost if you close this page. Download a backup now. Your browser's storage may be full, or another tab may have saved since.</span>
+    <div class="backup-nudge-actions">
+      <button class="backup-nudge-backup" onclick="doExportFullBackup()"><i class="fa-solid fa-download"></i> Back up now</button>
     </div>
   </div>
 </div>
@@ -1832,8 +1843,7 @@ function _markBackedUp() {   // user has a fresh backup -> reset the reminder ba
   const el = document.getElementById("backup-nudge"); if (el) el.style.display = "none";
 }
 function backupNudgeBackup() {
-  const el = document.getElementById("backup-nudge"); if (el) el.style.display = "none";
-  doExportFullBackup();   // records the backup baseline itself
+  doExportFullBackup();   // the reminder goes once the backup is downloaded or copied
 }
 function backupNudgeDismiss() {
   const m = _loadBackupMeta();
@@ -1842,15 +1852,29 @@ function backupNudgeDismiss() {
   const el = document.getElementById("backup-nudge"); if (el) el.style.display = "none";
 }
 
+// The one place the collection is written. When the browser refuses (storage
+// full), the change stays in memory, a notice stays up, and the next save tries
+// again. Never throws, so callers carry on; _unsavedJSON says whether it worked.
+let _unsavedJSON = null;       // latest state that could not be stored, or null
+let _otherTabSaved = false;    // another tab saved meanwhile: writing now would erase its work
+function _store(json) {
+  _unsavedJSON = json;
+  if (!_otherTabSaved) {
+    try { localStorage.setItem("ls_army_builder", json); _unsavedJSON = null; } catch (e) {}
+  }
+  const el = document.getElementById("unsaved-banner");
+  if (el) el.style.display = _unsavedJSON ? "block" : "none";
+}
+
 function saveState() {
   _unitIdCache = null;
   _calcPtsCache = null;
   _slotAssignedMap = null;
-  const prev = localStorage.getItem("ls_army_builder") || _EMPTY_STATE;
+  const prev = _unsavedJSON || localStorage.getItem("ls_army_builder") || _EMPTY_STATE;
   _undoStack.push(prev);
   if (_undoStack.length > _UNDO_LIMIT) _undoStack.shift();
   _updateUndoBtn();
-  localStorage.setItem("ls_army_builder", JSON.stringify(state));
+  _store(JSON.stringify(state));
   const _bm = _loadBackupMeta();
   _bm.saves = (_bm.saves || 0) + 1;
   _saveBackupMeta(_bm);
@@ -1866,7 +1890,7 @@ function undoState() {
   let saved;
   try { saved = _cleanBundle(JSON.parse(prev)); }   // before writing: never store what we can't read
   catch (e) { _updateUndoBtn(); showToast("That change can't be undone."); return; }
-  localStorage.setItem("ls_army_builder", prev);
+  _store(prev);
   _DATA_KEYS.forEach(k => { state[k] = saved[k] || []; });
   _updateUndoBtn();
   _rerenderCurrentPage();
@@ -1980,7 +2004,7 @@ function loadState() {
       if (needsStamp) {
         state.schemaVersion = SCHEMA_VERSION;
         // Persist stamp directly so old saves are upgraded on disk right away
-        localStorage.setItem("ls_army_builder", JSON.stringify(state));
+        _store(JSON.stringify(state));
       }
       // Always run: drop BG entries left dangling by deletions since last save
       pruneOrphanedBGEntries();
@@ -3033,7 +3057,6 @@ function doExportFullBackup(){
   };
   const payload = { app:"laserstorm-army-builder", kind:"full", version:1, exportedAt:new Date().toISOString(), data };
   const summary = `${data.customUnits.length} unit(s), ${data.customFactions.length} faction(s), ${data.taskForces.length} task force(s), ${data.armies.length} army(ies)`;
-  _markBackedUp();
   _openExportModal(payload, "Export - Full Backup", summary, "laserstorm-backup");
 }
 
@@ -3056,6 +3079,12 @@ function _downloadText(text, fname, type){
   document.body.removeChild(a); setTimeout(()=>URL.revokeObjectURL(url), 1000);
 }
 
+// Opening the export window saves nothing, so only call this once the JSON shown
+// there has really left it.
+function _noteExported(json){
+  try { if(JSON.parse(json).kind==="full") _markBackedUp(); } catch(e){}
+}
+
 // Derive a filename from whatever JSON is currently shown, so this works for
 // army / task force exports (opened from their own pages) too.
 function downloadExportJSON(){
@@ -3076,6 +3105,7 @@ function downloadExportJSON(){
     fname = (base.replace(/[^a-z0-9\-]+/gi,"_").replace(/_+/g,"_").replace(/^_|_$/g,"")||"laserstorm-export")+"-"+stamp+".json";
   } catch(e){}
   _downloadText(json, fname, "application/json");
+  _noteExported(json);
   const btn = document.getElementById("export-download-btn");
   if(btn){ btn.innerHTML='<i class="fa-solid fa-check"></i> Downloaded'; setTimeout(()=>{ btn.innerHTML='<i class="fa-solid fa-download"></i> Download .json'; },1800); }
 }
@@ -3107,7 +3137,10 @@ function copyExportJSON(){
   const ta = document.getElementById("export-json-text");
   if(!ta) return;
   const btn = document.getElementById("export-copy-btn");
-  navigator.clipboard.writeText(ta.value).then(()=>{
+  // No clipboard at all on plain http, which should fall back like a refusal
+  const copied = navigator.clipboard ? navigator.clipboard.writeText(ta.value) : Promise.reject();
+  copied.then(()=>{
+    _noteExported(ta.value);
     if(btn){ btn.innerHTML = '<i class="fa-solid fa-check"></i> Copied!'; btn.disabled = true; }
     setTimeout(()=>{
       if(btn){ btn.innerHTML = '<i class="fa-solid fa-copy"></i> Copy to clipboard'; btn.disabled = false; }
@@ -3193,7 +3226,7 @@ function doImport(){
     else if(payload.kind==="selection") _atomicImport(()=>importSelection(payload.data));
     else _atomicImport(()=>importFaction(payload.data));
   } catch(e){
-    _dataMsg("data-import-msg","error","That file couldn't be imported - it looks malformed. Nothing was changed.");
+    _dataMsg("data-import-msg","error",_importError(e,"file"));
   }
 }
 
@@ -3298,15 +3331,29 @@ function safeImportId(id){ return typeof id==="string" && /^[A-Za-z0-9_.:-]{1,64
 function _atomicImport(fn){
   const snapshot = JSON.stringify(state), history = _undoStack.slice();
   const stored = ["ls_army_builder", _BACKUP_KEY].map(k=>[k, localStorage.getItem(k)]);
-  try { return fn(); }
+  const unsaved = _unsavedJSON;
+  try {
+    const result = fn();
+    if(_unsavedJSON) throw Object.assign(new Error("not stored"), {notStored:true});
+    return result;
+  }
   catch(e){
     Object.assign(state, JSON.parse(snapshot));
     _unitIdCache=null; _calcPtsCache=null; _slotAssignedMap=null;
     _undoStack.splice(0, _undoStack.length, ...history);
     _updateUndoBtn();
     stored.forEach(([k,v])=>{ if(v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); });
+    if(unsaved) _store(unsaved);
+    else { _unsavedJSON = null; document.getElementById("unsaved-banner").style.display = "none"; }
+    try { _rerenderCurrentPage(); } catch(_) {}   // the importer may have drawn what was just rolled back
     throw e;
   }
+}
+
+function _importError(e, what){
+  return e.notStored
+    ? "Your browser's storage is full, so this couldn't be imported. Nothing was changed."
+    : `That ${what} couldn't be imported - it looks malformed. Nothing was changed.`;
 }
 
 // Merge a cleaned bundle (any mix of categories) into the current data and save.
@@ -3545,7 +3592,7 @@ function doImportArmy() {
   if(!_pendingImport||_pendingImport.kind!=="army"){ _dataMsg("import-army-msg","error","Paste valid army JSON first."); return; }
   let newArmy;
   try { newArmy = _atomicImport(()=>importArmy(_pendingImport)); }
-  catch(e){ _dataMsg("import-army-msg","error","That army file couldn't be imported - it looks malformed. Nothing was changed."); return; }
+  catch(e){ _dataMsg("import-army-msg","error",_importError(e,"army file")); return; }
   if(!newArmy){ _dataMsg("import-army-msg","error","This army export is missing its army data and can't be imported."); return; }
   closeModal("modal-import-army");
   // Navigate to the new army
@@ -3594,7 +3641,7 @@ function setEditMode(unit) {
   if(unit) {
     editingUnitId = unit.id;
     hint.style.display = "block";
-    hint.innerHTML = `<i class="fa-solid fa-pen"></i> Editing <strong>${esc(unit.name)}</strong> - saving updates it in place.`;
+    hint.innerHTML = `<i class="fa-solid fa-pen"></i> Editing <strong>${esc(unit.name)}</strong> - saving updates it in place. Use Reset to start another unit.`;
     saveBtn.textContent = "Update Unit";
     newBtn.style.display = "inline-block";
   } else {
@@ -4029,7 +4076,7 @@ function saveAsNewUnit() {
   saveToLibrary();
 }
 
-function saveToLibrary() {
+function saveToLibrary(rename=false) {
   const unit = gatherBuilderUnit();
   if(!unit.name || unit.name==="Unnamed Unit") { showFieldErr("b-name","Give your unit a name first."); return; }
   const duplicate = state.customUnits.find(u => u.name === unit.name && u.id !== editingUnitId);
@@ -4039,6 +4086,14 @@ function saveToLibrary() {
   if(editingUnitId) {
     const idx = state.customUnits.findIndex(u=>u.id===editingUnitId);
     if(idx>=0) {
+      const oldName = state.customUnits[idx].name;
+      if(unit.name !== oldName && !rename) {
+        // More likely a second unit typed over the first than a rename
+        document.getElementById("b-edit-hint").innerHTML =
+          `You are still editing <strong>${esc(oldName)}</strong>. Rename it to <strong>${esc(unit.name)}</strong>, or use Save as New Unit to keep both?
+          <button class="trait-edit-btn" onclick="saveToLibrary(true)">Rename</button>`;
+        return;
+      }
       unit.id = editingUnitId;
       state.customUnits[idx] = unit;
       // If the unit is no longer transportable (class changed away from
@@ -4048,6 +4103,7 @@ function saveToLibrary() {
         state.taskForces.forEach(tf => (tf.units||[]).forEach(s=>{ if(s.unitId===unit.id) delete s.transport; }));
         (state.armies||[]).forEach(a => (a.battleGroups||[]).forEach(bg => (bg.entries||[]).forEach(e=>{ if(e.unitId===unit.id) delete e.transport; })));
       }
+      setEditMode(unit);
       saveState();
       renderAll();
       flashBtn("b-save-btn","Saved!");
@@ -6058,7 +6114,7 @@ function flashBtn(id, msg, ms=2000) {
   const orig = btn.textContent;
   btn.textContent = msg;
   btn.disabled = true;
-  setTimeout(() => { btn.textContent = orig; btn.disabled = false; }, ms);
+  setTimeout(() => { if(btn.textContent === msg) btn.textContent = orig; btn.disabled = false; }, ms);
 }
 
 function clearFieldErr(id) {
@@ -6739,7 +6795,7 @@ function doImportTF() {
   if(!_pendingTFImport||_pendingTFImport.kind!=="taskforce"){ _dataMsg("import-tf-msg","error","Paste valid task force JSON first."); return; }
   let newTF;
   try { newTF = _atomicImport(()=>importTF(_pendingTFImport)); }
-  catch(e){ _dataMsg("import-tf-msg","error","That task force file couldn't be imported - it looks malformed. Nothing was changed."); return; }
+  catch(e){ _dataMsg("import-tf-msg","error",_importError(e,"task force file")); return; }
   if(!newTF){ _dataMsg("import-tf-msg","error","This task force export is missing its task force data and can't be imported."); return; }
   closeModal("modal-import-tf");
   selectTF(newTF.id);
@@ -10067,7 +10123,7 @@ function doImportForce() {
   if(!_pendingForceImport||_pendingForceImport.kind!=="force"){ _dataMsg("import-force-msg","error","Paste valid force JSON first."); return; }
   let newForce;
   try { newForce = _atomicImport(()=>importForce(_pendingForceImport)); }
-  catch(e){ _dataMsg("import-force-msg","error","That force file couldn't be imported - it looks malformed. Nothing was changed."); return; }
+  catch(e){ _dataMsg("import-force-msg","error",_importError(e,"force file")); return; }
   if(!newForce){ _dataMsg("import-force-msg","error","This force export is missing its force data and can't be imported."); return; }
   closeModal("modal-import-force");
   const lv = document.getElementById("force-list-view");
@@ -10126,10 +10182,13 @@ document.addEventListener("mousedown", function(e) {
   if(pop && pop.style.display !== "none" && !pop.contains(e.target)) closeLibQuickAddPopover();
 });
 
+window.addEventListener("beforeunload", function(e) { if(_unsavedJSON) e.preventDefault(); });
+
 // Another tab saved: take its data, or this tab's next save would erase it.
 // Undo steps from before that point would erase it too, so they are dropped.
 window.addEventListener("storage", function(e) {
   if(e.key !== "ls_army_builder" || !e.newValue) return;
+  if(_unsavedJSON) { _otherTabSaved = true; return; }   // keep both: this tab's changes stay in memory only
   loadState();
   _undoStack.length = 0;
   _updateUndoBtn();
