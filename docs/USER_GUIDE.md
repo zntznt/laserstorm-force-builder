@@ -363,9 +363,20 @@ The app recognizes what it is:
 > your own Full Backup first if you have work you want to keep.
 
 - A **full backup** replaces your whole collection.
-- A **selection**, **faction**, or single-item export **merges** into what you
-  have, skipping duplicates (matched by name) and giving imported task forces,
-  armies, and forces fresh IDs so nothing collides.
+- A **selection**, **faction**, or single-item export is **added** to what you
+  have. Nothing of yours is changed.
+
+When something in the file has the same name as something of yours:
+
+- If they are **identical**, yours is used and no copy is made.
+- If they **differ**, both are kept. The imported one gets a name like
+  *Guards (imported)*, and the imported army or task force uses that one, so it
+  is exactly what your friend built.
+- If it is the **same faction** with a new color, icon or description, yours is
+  kept.
+
+The app lists what it renamed or kept as soon as the import is done. **Undo**
+takes the whole import back.
 
 Every export carries its dependencies, so a shared file always lands intact on
 someone else's copy.

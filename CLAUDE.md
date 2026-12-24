@@ -277,8 +277,15 @@ through everything.
     numbers, malformed list items are dropped. Only the `_FREE_TEXT` fields
     keep every character. **Adding a stored field?** Free text goes in
     `_FREE_TEXT` (and must be `esc()`'d when rendered), a number in `_NUMERIC`.
-  - **One merge.** `_mergeBundle()` does the dedupe, fresh ids and remapping for
+  - **One merge.** `_mergeBundle()` does the matching, fresh ids and remapping for
     every importer except the full restore. Add new references there, once.
+  - **Identity.** A shared name never makes two items the same: content has to
+    match too (`_sameContent`). Otherwise both stay, the imported one is renamed
+    "(imported)", references in the file follow it, and `_showImportNotes()`
+    tells the user. Units refer to traits **by name**, so renaming a trait means
+    renaming it inside the imported units.
+  - **One collector.** `collectSelectionBundle(picked)` adds everything the picked
+    items refer to, for every export except the full backup.
 - **Per-army export/import** — Export/Import buttons on the Armies page.
   `collectArmyBundle()` gathers the army plus **all dependencies**: its task
   forces, custom TF types, tactical assets, custom units, those units'
@@ -333,7 +340,7 @@ through everything.
 Imports, saved data and recovery have tests that need nothing but Node:
 
 ```bash
-node --test tools/data_safety.test.js
+node --test tools/data_safety.test.js tools/import_identity.test.js
 ```
 
 Trait picking, phone cards, keyboard use, dialogs and full storage are checked

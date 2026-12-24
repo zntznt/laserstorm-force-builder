@@ -329,3 +329,23 @@ test('with real storage full, a phone shows the notice and the backup still hold
   assert.ok(!await page.isVisible('#unsaved-banner'));
   assert.match(await page.evaluate(() => localStorage.getItem('ls_army_builder')), /Late Unit/);
 });
+
+// ------------------------------------------------------------------ imports
+test('importing a clashing army opens it, explains the clash, and undo takes it back', async () => {
+  const d = data();
+  d.customUnits[0].speed = 9;   // my Pact Rifles, unlike the ones in the file
+  await open(390, 844, d);
+  await page.evaluate(() => { showPage('armies'); openImportArmyModal(); });
+  await page.fill('#import-army-text', JSON.stringify({ app: 'laserstorm-army-builder', kind: 'army', version: 1, data: {
+    army: { id: 'army_9', name: 'From a friend', armyType: 'fp', bgCount: 3, battleGroups: [{ id: 'bg_9', name: 'One', symbol: 'flag', entries: [{ id: 'fpe_9', unitId: 'custom_f', unitType: 'unit', qty: 1 }] }] },
+    customUnits: [unit('custom_f', 'Pact Rifles', { speed: 4 })] } }));
+  await page.click('#import-army-btn:enabled');
+  assert.deepEqual(await openDialogs(), ['modal-import-notes']);
+  assert.match(await page.textContent('#import-notes-list'), /Pact Rifles.*Pact Rifles \(imported\)/);
+  assert.ok(await page.evaluate(() => !!document.activeElement.closest('#modal-import-notes')));
+  await page.click('#modal-import-notes .btn-primary');
+  assert.match(await page.textContent('#page-armies .unit-card'), /Pact Rifles \(imported\)/);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await page.evaluate(() => [state.armies.length, state.customUnits.length]), [2, 2]);
+});
