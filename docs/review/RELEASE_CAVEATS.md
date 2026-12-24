@@ -145,8 +145,9 @@ so the reviewed version wasn't changed for them.
 
 Found later, and small:
 
-- There is no "move to another battle group". In a free-pick army, removing a unit and
-  adding it elsewhere starts again with one unit and no transport.
+- **Move** (prototype, on this branch only) takes a whole entry to another battle group,
+  with its quantity and transport, and joins a matching entry there. It doesn't move part
+  of a stack: use the stepper and Add Unit for that. To go back, revert this one commit.
 - Reset asks to confirm right after saving, when nothing would be lost.
 - An imported army can hold units in battle groups beyond its number of groups. They count
   in the points, but aren't shown or printed.

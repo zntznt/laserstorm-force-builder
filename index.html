@@ -1283,6 +1283,17 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
   </div>
 </div>
 
+<!-- ===== ARMY: MOVE UNIT TO ANOTHER BG MODAL ===== -->
+<div id="modal-move-entry" class="modal-bg">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
+    <div class="modal-header"><span id="move-title">Move Unit</span> <button class="modal-close" aria-label="Close" onclick="closeModal('modal-move-entry')"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button></div>
+    <div class="scrolllist" id="move-list"></div>
+    <div style="margin-top:12px;display:flex;justify-content:flex-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-move-entry')">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== FREE-PICK: ADD UNIT TO BG MODAL ===== -->
 <div id="modal-fp-unit" class="modal-bg">
   <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
@@ -8494,7 +8505,8 @@ function renderArmyDetail() {
               : "";
             const actions = `${offFacStrip}<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${stepper}<span style="font-size:10px;color:var(--text-muted)">${pts} pts</span>${fpMechBtn}</span>
-              <button class="trait-edit-btn" style="border-color:#8b000066;color:#ef5350;background:#2a0a0a" onclick="removeFPEntry('${army.id}','${bg.id}','${e.id}')">Remove</button>
+              <span style="display:flex;gap:4px">${bgList.length>1 ? `<button class="trait-edit-btn" onclick="openMoveEntry('${army.id}','${bg.id}','${e.id}')" title="Move to another battle group">Move</button>` : ""}
+              <button class="trait-edit-btn" style="border-color:#8b000066;color:#ef5350;background:#2a0a0a" onclick="removeFPEntry('${army.id}','${bg.id}','${e.id}')">Remove</button></span>
             </div>`;
             if (fpTU) return mechPairCardHTML(u, fpTU, mechanizedCount(u, fpTU, e.unitType), actions, e.unitType||"unit");
             return unitCardHTML(u, actions, e.unitType||"unit");
@@ -8523,7 +8535,8 @@ function renderArmyDetail() {
               : "";
             const actions = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <span style="font-size:10px;color:var(--text-muted);display:flex;align-items:center;gap:8px">${stepper}${entryPointValue(e)} pts</span>
-              <button class="trait-edit-btn" style="border-color:#8b000066;color:#ef5350;background:#2a0a0a" onclick="removeFromBG('${army.id}','${bg.id}','${e.id}')">Remove</button>
+              <span style="display:flex;gap:4px">${bgList.length>1 ? `<button class="trait-edit-btn" onclick="openMoveEntry('${army.id}','${bg.id}','${e.id}')" title="Move to another battle group">Move</button>` : ""}
+              <button class="trait-edit-btn" style="border-color:#8b000066;color:#ef5350;background:#2a0a0a" onclick="removeFromBG('${army.id}','${bg.id}','${e.id}')">Remove</button></span>
             </div>`;
             if (slotTU) return mechPairCardHTML(unit, slotTU, mechanizedCount(unit, slotTU, slot.unitType), actions, slot.unitType||"unit", {tfBadge});
             return unitCardHTML(unit, actions, slot.unitType || "unit", {tfBadge});
@@ -9854,6 +9867,42 @@ function removeFromBG(armyId, bgId, entryId) {
   renderArmyDetail();
   _announce(`Removed ${(unitById((state.taskForces.find(t=>t.id===gone?.tfId)?.units||[]).find(x=>x.id===gone?.slotId)?.unitId)||{}).name||"unit"}`);
   _focusEntry(bgId, at);
+}
+
+const _entryQty = e => e.qty || (e.slotId ? 0 : 1);
+const _entryName = e => (unitById(e.slotId ? entrySlot(e)?.unitId : e.unitId)||{}).name || "unit";
+// The entry a moved one would join: the same stack, or the same unit riding the same transport.
+const _sameEntry = (bg, e) => (bg.entries||[]).find(o => e.slotId ? o.slotId===e.slotId
+  : o.unitId===e.unitId && (o.unitType||"unit")===(e.unitType||"unit") && (o.transport||null)===(e.transport||null));
+function openMoveEntry(armyId, bgId, entryId) {
+  const army = state.armies.find(a=>a.id===armyId);
+  const e = army?.battleGroups?.find(b=>b.id===bgId)?.entries?.find(x=>x.id===entryId);
+  if(!e) return;
+  document.getElementById("move-title").textContent = `Move ${_entryName(e)} ×${_entryQty(e)}`;
+  document.getElementById("move-list").innerHTML = army.battleGroups.slice(0, army.bgCount||3).filter(b=>b.id!==bgId).map(b => {
+    const same = _sameEntry(b, e), n = bgUnitCount(b);
+    return `<div role="button" tabindex="0" class="list-row" onclick="moveEntry('${armyId}','${bgId}','${entryId}','${b.id}')">
+      <div style="min-width:0">
+        <div style="font-weight:bold;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.name)}</div>
+        <div style="font-size:11px;color:#8b949e">${n} unit${n!==1?"s":""} &bull; ${bgPoints(b)} pts${same ? ` &bull; joins the ×${_entryQty(same)} already there` : ""}</div>
+      </div>
+    </div>`;
+  }).join("");
+  openModal("modal-move-entry");
+}
+function moveEntry(armyId, fromId, entryId, toId) {
+  closeModal("modal-move-entry");
+  const army = state.armies.find(a=>a.id===armyId);
+  const [from, to] = [fromId, toId].map(id=>army?.battleGroups?.find(b=>b.id===id));
+  const at = (from?.entries||[]).findIndex(e=>e.id===entryId);
+  if(!to || at < 0) return;   // another tab changed the army meanwhile
+  const [e] = from.entries.splice(at, 1), same = _sameEntry(to, e);
+  if(same) same.qty = _entryQty(same) + _entryQty(e);
+  else (to.entries ||= []).push(e);
+  saveState();
+  renderArmyDetail();
+  showToast(`Moved ${_entryName(e)} ×${_entryQty(e)} to ${to.name}`);
+  _focusEntry(fromId, at);
 }
 
 function clearBG(armyId, bgId) {

@@ -35,7 +35,7 @@ const DIALOGS = {
   export: `exportArmy('army_1')`, 'import army': `openImportArmyModal()`, 'import task force': `openImportTFModal()`, 'import force': `openImportForceModal()`, compare: `openCompareArmiesModal('army_1')`,
   'stand traits': `openTraitPicker('stand')`, 'weapon traits': `editUnit('custom_1'); openTraitPicker('weapon',0)`, 'save template': `openSaveTFTemplateModal('tf_1')`, templates: `openTFTemplatesModal()`, 'new task force': `openNewTFModal()`,
   'task force types': `openCustomTFTypeModal()`, 'add unit': `showPage('taskforces'); selectTF('tf_1'); openAddUnitModal('tf_1','core'); addUnitSelectedId='std_reg_inf'; renderAddUnitList()`, asset: `openAssetPickerModal('tf_1')`, assets: `openCustomAssetsModal()`,
-  'new army': `openNewArmyModal()`, 'add task force': `openAddTFModal('army_1')`, 'add to group': `openArmyBGUnitModal('army_1','bg_1')`, 'add whole task force': `openBGTFModal('army_1','bg_1')`, 'free pick': `openFPBGUnitModal('army_2','bg_2')`,
+  'new army': `openNewArmyModal()`, 'add task force': `openAddTFModal('army_1')`, 'add to group': `openArmyBGUnitModal('army_1','bg_1')`, 'add whole task force': `openBGTFModal('army_1','bg_1')`, 'move unit': `openMoveEntry('army_2','bg_2','fpe_1')`, 'free pick': `openFPBGUnitModal('army_2','bg_2')`,
   'new force': `openNewForceModal()`, 'add army': `openAddArmyEFModal('ef_1','ag_1')`, 'group description': `openEditAGDescModal('ef_1','ag_1')`, 'group notes': `openBGNotesModal('army_1','bg_1')`, print: `openPrintModal('army','army_1')`,
   transport: `showPage('taskforces'); selectTF('tf_1'); openTransportPickerTF('tf_1','slot_1')`, faction: `openFactionModal()`, trait: `openCustomTraitModal(); document.querySelectorAll('.req-pill').forEach(p=>p.click())`,
 };

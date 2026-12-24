@@ -819,6 +819,84 @@ test('moving a whole stack to a group that has some of it keeps the points', asy
   assert.equal(await page.isDisabled('#bg-unit-confirm-btn'), true);
 });
 
+// Free pick: 3 mechanized infantry and 2 on foot in One, 1 mechanized in Two. A fourth group is stored but not in use.
+async function openFreePick() {
+  const d = data(), e = (id, qty, transport) => ({ id, unitId: 'std_reg_inf', unitType: 'unit', qty, ...(transport && { transport }) });
+  d.armies = [{ ...d.armies[1], id: 'army_1', bgCount: 3, battleGroups: [{ id: 'g1', name: 'One', symbol: 'skull', entries: [e('e1', 3, 'std_apc'), e('e2', 2)] }, { id: 'g2', name: 'Two', symbol: 'star', entries: [e('e3', 1, 'std_apc')] },
+    { id: 'g3', name: 'Three <b>', symbol: 'flag', entries: [] }, { id: 'g4', name: 'Four', symbol: 'flag', entries: [] }] }];
+  d.expeditionaryForces = [];
+  await open(1200, 900, d);
+  await page.evaluate(() => { showPage('armies'); selectArmy('army_1'); });
+}
+const stacks = () => page.evaluate(() => JSON.parse(localStorage.getItem('ls_army_builder')).armies[0].battleGroups.map(g => g.entries.map(e => [e.id, e.qty, e.transport || null])));
+const move = async (nth, to) => {
+  await page.getByRole('button', { name: 'Move', exact: true }).nth(nth).click();
+  await page.locator('#move-list [role=button]', { hasText: to }).click();
+};
+test('moving a free-pick unit keeps its quantity, transport and points, in one undo step', async () => {
+  await openFreePick();
+  const before = await deployed(), was = await stacks();
+  await move(0, 'Three');
+  assert.deepEqual(await stacks(), [[['e2', 2, null]], [['e3', 1, 'std_apc']], [['e1', 3, 'std_apc']], []]);
+  assert.equal(await deployed(), before);
+  assert.equal(await page.isVisible('#modal-move-entry'), false);
+  assert.match(await page.textContent('#undo-toast'), /moved .* to Three <b>/i);
+  await page.reload();
+  assert.equal(await deployed(), before);
+  await page.evaluate(() => { showPage('armies'); selectArmy('army_1'); });
+  await move(0, 'Two');
+  await page.click('#nav-undo-btn');
+  assert.deepEqual((await stacks())[0], [['e2', 2, null]]);
+  await openFreePick();
+  await move(0, 'Three'); await page.click('#nav-undo-btn');
+  assert.deepEqual(await stacks(), was);
+});
+test('a moved unit joins the same unit with the same transport, and no other', async () => {
+  await openFreePick();
+  const before = await deployed();
+  await page.getByRole('button', { name: 'Move', exact: true }).nth(0).click();
+  assert.deepEqual(await page.locator('#move-list [role=button]').evaluateAll(l => l.map(e => e.innerText.replace(/\s+/g, ' '))).then(l => l.map(t => [/^Two|^Three <b>/.exec(t)?.[0], /joins the ×1/.test(t)])), [['Two', true], ['Three <b>', false]]);
+  await page.locator('#move-list [role=button]', { hasText: 'Two' }).click();
+  assert.deepEqual((await stacks()).slice(0, 2), [[['e2', 2, null]], [['e3', 4, 'std_apc']]]);
+  await move(0, 'Two');   // on foot
+  assert.deepEqual((await stacks()).slice(0, 2), [[], [['e3', 4, 'std_apc'], ['e2', 2, null]]]);
+  assert.equal(await deployed(), before);
+});
+test('moving part of a task force stack joins the rest of it', async () => {
+  await openSplit();
+  const before = await deployed();
+  await move(0, 'Two');
+  assert.deepEqual(await groups(), [[['slot_2', 1]], [['slot_1', 3]], []]);
+  assert.equal(await deployed(), before);
+});
+test('a unit can be moved with the keyboard alone, and cancelling changes nothing', async () => {
+  await openFreePick();
+  const was = await stacks(), steps = await page.evaluate(() => _undoStack.length);
+  await page.getByRole('button', { name: 'Move', exact: true }).nth(0).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  assert.deepEqual([await stacks(), await page.evaluate(() => _undoStack.length)], [was, steps]);
+  await page.waitForFunction(() => /openMoveEntry/.test(document.activeElement.getAttribute('onclick')));
+  await page.keyboard.press('Enter');
+  for (let i = 0; i < 6 && !await page.evaluate(() => document.activeElement.closest('#move-list')); i++) await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  assert.deepEqual((await stacks())[1], [['e3', 4, 'std_apc']]);
+  assert.equal(await page.evaluate(() => !!document.activeElement.closest('[data-group="g1"]')), true);   // stays where the user was
+});
+test('there is no Move without another group, and none to a group another tab removed', async () => {
+  await openFreePick();
+  await page.getByRole('button', { name: 'Move', exact: true }).nth(0).click();
+  const was = (await stacks())[0];
+  await page.evaluate(() => { state.armies[0].battleGroups = state.armies[0].battleGroups.filter(g => g.id !== 'g2'); });
+  await page.locator('#move-list [role=button]', { hasText: 'Two' }).click();
+  assert.deepEqual(await page.evaluate(() => state.armies[0].battleGroups[0].entries.map(e => e.id)), was.map(e => e[0]));
+  const d = data(); d.armies = [{ ...d.armies[1], bgCount: 1 }]; d.expeditionaryForces = [];
+  await open(320, 700, d);
+  await page.evaluate(() => { showPage('armies'); selectArmy('army_2'); });
+  assert.equal(await page.getByRole('button', { name: 'Remove' }).count(), 1);
+  assert.equal(await page.getByRole('button', { name: 'Move', exact: true }).count(), 0);
+});
+
 // ----------------------------------------------------------------- keyboard
 test('every page can be reached and opened with Tab and Enter', async () => {
   for (const name of ['library', 'factions', 'taskforces', 'armies', 'forces', 'data', 'builder']) {
@@ -852,6 +930,7 @@ test('nothing clickable is out of reach of the keyboard, on any page or dialog',
     dialog('compare', () => openCompareArmiesModal('army_1'));
     selectArmy('army_2'); scan('free army');
     dialog('free pick', () => openFPBGUnitModal('army_2', 'bg_2'));
+    dialog('move', () => openMoveEntry('army_2', 'bg_2', 'fpe_1'));
     showPage('forces'); selectForce('ef_1'); scan('force');
     dialog('add army', () => openAddArmyEFModal('ef_1', 'ag_1'));
     return [...seen];
