@@ -373,10 +373,11 @@ When something in the file has the same name as something of yours:
   *Guards (imported)*, and the imported army or task force uses that one, so it
   is exactly what your friend built.
 - If it is the **same faction** with a new color, icon or description, yours is
-  kept.
+  kept. If another faction merely has the same name and look, the app takes it to
+  be yours and says so.
 
-The app lists what it renamed or kept as soon as the import is done. **Undo**
-takes the whole import back.
+The app lists what it renamed, kept or had to guess as soon as the import is
+done. **Undo** takes the whole import back.
 
 Every export carries its dependencies, so a shared file always lands intact on
 someone else's copy.

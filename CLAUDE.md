@@ -279,7 +279,7 @@ through everything.
     `_FREE_TEXT` (and must be `esc()`'d when rendered), a number in `_NUMERIC`.
   - **One merge.** `_mergeBundle()` does the matching, fresh ids and remapping for
     every importer except the full restore. Add new references there, once.
-  - **Identity.** A shared name never makes two items the same: content has to
+  - **Identity** (rule in full above `_contentKey`). A shared name never makes two items the same: content has to
     match too (`_contentKey`). Otherwise both stay, the imported one is renamed
     "(imported)", references in the file follow it, and `_showImportNotes()`
     tells the user. Units refer to traits **by name**, so renaming a trait means
