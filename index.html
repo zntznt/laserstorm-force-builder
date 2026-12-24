@@ -2000,7 +2000,7 @@ function undoState() {
   const { customUnits, customTraits } = state;
   _DATA_KEYS.forEach(k => { state[k] = saved[k] || []; });
   _migrateState();
-  _syncBuilder(customUnits, customTraits);
+  _syncBuilder(customUnits, customTraits, _ownCosts.at(-1)?.step===prev ? _ownCosts.pop() : null);
   _saveBackupMeta(Object.assign({}, record, { saves:(record.saves||0)+(undoesRestore ? 0 : 1) }));   // an undo is a change too
   _updateUndoBtn();
   _rerenderCurrentPage();
@@ -4022,6 +4022,7 @@ let _classDefaults = null;     // what the class itself filled in
 let _builderClass = "inf";     // class before the select changed
 let _formId = 0;               // one per unit worked on; a class change stays with it
 let _keptUnits = [];           // {unit, editing, formId, why}, latest last
+const _ownCosts = [];          // {step, id, costs}: what unsaved units paid for a trait before its cost was changed, by undo step
 // Read with the class the form was filled for: the select may already show the
 // next one, and the class decides the smallest size.
 const _builderKey = () => JSON.stringify(gatherBuilderUnit(_builderClass));
@@ -4059,27 +4060,34 @@ function _builderSaved(id) {
 }
 // The library was replaced under the open form: undo, a restored backup, another tab. Without
 // this, Update Unit would save the replaced version over the one that came back.
-function _syncBuilder(oldUnits, oldTraits) {
+function _syncBuilder(oldUnits, oldTraits, undone) {
   const clean = !_builderDirty();
   // Editing a trait changes the form as well, so taking that back has to do the same
-  const renew = t => {
+  const renew = (t, draft) => {
     const was = oldTraits.find(o=>traitNameEq(o.name,t[0])), now = was && state.customTraits.find(n=>n.id===was.id);
     if(!now || JSON.stringify(was)===JSON.stringify(now)) return t;
-    return [now.name, t[1]===(was.cost||0) ? now.cost||0 : t[1], now.description, ...t.slice(3)];
+    const own = undone?.id===was.id ? undone.costs.get(draft) : undefined;
+    return [now.name, own ?? (t[1]===(was.cost||0) ? now.cost||0 : t[1]), now.description, ...t.slice(3)];
   };
-  const renewed = u => ({ ...u, standTraits:(u.standTraits||[]).map(renew), weapons:(u.weapons||[]).map(w=>({ ...w, traits:(w.traits||[]).map(renew) })) });
+  const list = (traits, draft) => (traits||[]).map(t=>renew(t, draft));
+  const renewed = u => ({ ...u, standTraits:list(u.standTraits), weapons:(u.weapons||[]).map(w=>({ ...w, traits:list(w.traits) })) });
   const moved = id => {
     const key = u => u && JSON.stringify({ ...u, allowedRoles:0 });   // roles are worked out again on every save
     const was = oldUnits.find(u=>u.id===id), now = key(state.customUnits.find(u=>u.id===id));
     return now !== key(was) && !(was && now === key(renewed(was)));
   };
-  ({ standTraits:currentBuilderTraits, weapons:builderWeapons } = renewed({ standTraits:currentBuilderTraits, weapons:builderWeapons }));
+  currentBuilderTraits = list(currentBuilderTraits, "form"+_formId);
+  builderWeapons.forEach(w=>{ w.traits = list(w.traits, w); });
   document.getElementById("b-traits-display").innerHTML = traitTipHTML(currentBuilderTraits, allStandTraits())||"None";
   renderWeaponRows();
   calculateBuilder();
   if(clean) _builderClean = _builderKey();
   // An older draft may come back only as a new unit, as after a save
-  _keptUnits.forEach(k=>{ k.unit = renewed(k.unit); if(k.editing && moved(k.editing)) k.editing = null; });
+  _keptUnits.forEach(k=>{
+    k.unit.standTraits = list(k.unit.standTraits, k.unit);
+    (k.unit.weapons||[]).forEach(w=>{ w.traits = list(w.traits, w); });
+    if(k.editing && moved(k.editing)) k.editing = null;
+  });
   if(!editingUnitId || !moved(editingUnitId)) return;
   const unit = state.customUnits.find(u=>u.id===editingUnitId);
   if(unit) {
@@ -5267,6 +5275,7 @@ function saveCustomTrait() {
   const stackCapRaw = parseInt(document.getElementById("ct-stackcap").value);
   const stackCap = (stackable && stackCapRaw >= 2) ? stackCapRaw : null;
   const unitTrait = type !== "weapon" && document.getElementById("ct-unit-trait").checked;
+  const costs = new Map(), id = editingCustomTraitId;
   if(editingCustomTraitId) {
     const clean = !_builderDirty();
     const idx = state.customTraits.findIndex(t=>t.id===editingCustomTraitId);
@@ -5277,17 +5286,27 @@ function saveCustomTrait() {
       // tuples embedded in saved units (a unit from a file may have its own
       // cost: that goes only if this one was changed), then refresh each affected unit's
       // allowedRoles snapshot (requirements may have changed too).
-      const touch = t => { if(traitNameEq(t[0],oldName) || traitNameEq(t[0],name)) { t[0]=name; if(cost!==(saved||0)) t[1]=cost; t[2]=description; return true; } return false; };
+      const touch = (t, draft) => {
+        if(!traitNameEq(t[0],oldName) && !traitNameEq(t[0],name)) return false;
+        if(cost!==(saved||0)) { if(draft && t[1]!==(saved||0)) costs.set(draft, t[1]); t[1]=cost; }
+        t[0]=name; t[2]=description;
+        return true;
+      };
+      // Units that aren't saved first, as copies: they can share these tuples with
+      // the saved ones, and undo only knows what was saved
+      const draftTraits = (list, draft) => (list||[]).map(t => { const c = t.slice(); touch(c, draft); return c; });
+      currentBuilderTraits = draftTraits(currentBuilderTraits, "form"+_formId);
+      builderWeapons.forEach(w => { w.traits = draftTraits(w.traits, w); });
+      _keptUnits.forEach(({ unit:u }) => {
+        u.standTraits = draftTraits(u.standTraits, u);
+        (u.weapons||[]).forEach(w => { w.traits = draftTraits(w.traits, w); });
+      });
       state.customUnits.forEach(u => {
         let hit = false;
         (u.standTraits||[]).forEach(t => { if(touch(t)) hit = true; });
         (u.weapons||[]).forEach(w => { (w.traits||[]).forEach(t => { if(touch(t)) hit = true; }); });
         if(hit) u.allowedRoles = computeAllowedRoles(u);
       });
-      // ...and the unit open in the builder, which isn't saved yet
-      currentBuilderTraits = currentBuilderTraits.map(t => { const c = t.slice(); touch(c); return c; });
-      builderWeapons.forEach(w => { w.traits = (w.traits||[]).map(t => { const c = t.slice(); touch(c); return c; }); });
-      _keptUnits.forEach(({ unit:u })=>{ [u, ...(u.weapons||[])].forEach(x=>(x.standTraits||x.traits||[]).forEach(touch)); });
       document.getElementById("b-traits-display").innerHTML = traitTipHTML(currentBuilderTraits, allStandTraits());
       renderWeaponRows();
       calculateBuilder();
@@ -5301,6 +5320,7 @@ function saveCustomTrait() {
     state.customTraits.push({id:uid(), name, cost, description, faction, type, reqs, stackable, stackCap, unitTrait});
   }
   saveState();
+  if(costs.size) _ownCosts.push({ step:_undoStack.at(-1), id, costs });
   renderCustomTraitList();
   clearFieldErr("ct-name"); clearFieldErr("ct-cost"); clearFieldErr("ct-stackcap");
   document.getElementById("ct-name").value = "";

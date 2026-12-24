@@ -360,6 +360,38 @@ test('unsaved work that was set aside follows a trait change, and its undo', asy
   await pick('Stubborn').locator('input').check();
   assert.deepEqual(await page.evaluate(() => currentBuilderTraits.map(t => t.slice(0, 2)).sort()), [['Stubborn', 1], ['Zeal', 5]]);
 });
+test('a unit that was never saved gets its own trait costs back', async () => {
+  await openGuards();
+  const saved = await guards();
+  await page.evaluate(() => cloneUnit('custom_1'));
+  await undo();   // the copy is gone from the library, but still in the form
+  await page.evaluate(() => { addWeaponRow(); builderWeapons[1].traits = [['Zeal', 4, 'x']]; renderWeaponRows(); calculateBuilder(); });
+  const form = () => page.evaluate(() => [currentBuilderTraits, ...builderWeapons.map(w => w.traits)].map(l => l.filter(t => t[0] === 'Zeal').map(t => t[1])));
+  assert.deepEqual(await form(), [[3], [1], [4]]);
+  await setTrait('2');
+  await setTrait('5');   // a cost changed on purpose reaches everything
+  assert.deepEqual(await form(), [[5], [5], [5]]);
+  await page.evaluate(() => openTraitPicker('stand'));
+  await pick('Stubborn').locator('input').check();
+  await page.keyboard.press('Escape');
+  await undo();
+  assert.deepEqual(await form(), [[2], [2], [2]]);
+  await undo();
+  assert.deepEqual(await form(), [[3], [1], [4]]);
+  assert.deepEqual(await guards(), saved);
+});
+test('a unit set aside gets its own trait costs back', async () => {
+  await openGuards();
+  await page.evaluate(() => cloneUnit('custom_1'));
+  await undo();
+  await page.fill('#b-name', 'Newbies');
+  await page.evaluate(() => editUnit('custom_1'));
+  const kept = () => page.evaluate(() => [_keptUnits[0].unit.standTraits[0][1], _keptUnits[0].unit.weapons[0].traits[0][1]]);
+  await setTrait('2');
+  assert.deepEqual(await kept(), [2, 2]);
+  await undo();
+  assert.deepEqual(await kept(), [3, 1]);
+});
 test('undoing the first save of a unit leaves its form as a new unit', async () => {
   await openGuards();
   await page.evaluate(() => resetBuilder());
