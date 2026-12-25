@@ -1,7 +1,7 @@
 # Release caveats
 
 What to know before releasing the 2026-12 work. It goes out in two waves: branches 1 to 6,
-then 7 to 20.
+then 7 to 21.
 
 ## Merging is releasing
 
@@ -32,6 +32,7 @@ The branches are stacked: each contains the ones above it.
 | 18 | `fix/undo-weapons` | Corrections to 15: undo no longer gives a weapon the trait cost of one that was removed |
 | 19 | `fix/undo-own-costs` | Undo gives an unsaved unit its own trait costs back in two more cases: a copy whose saving was undone, and another tab's version in between |
 | 20 | `fix/conflict-and-clone-costs` | The same for a clone, and right after going back to another tab's version. Numbers typed in Chrome are read as before again (changed by 7) |
+| 21 | `fix/undo-conflict-review` | Corrections to 20 from the last independent review: several trait edits during one conflict |
 
 **Never merge 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the

@@ -1,6 +1,6 @@
 # Review sequence
 
-For the twenty stacked branches prepared in December 2026. Everything up to step 4
+For the twenty-one stacked branches prepared in December 2026. Everything up to step 4
 is local and changes nothing. **Step 5 publishes to users.**
 
 ## 1. Check that nothing has moved
@@ -9,7 +9,7 @@ is local and changes nothing. **Step 5 publishes to users.**
 cd ~/repos/laserstorm-force-builder
 git fetch origin
 git log -1 --format=%h origin/main
-for b in data-safety save-and-access import-identity accessibility accessibility-followup release-readiness browser-compat trait-cost-decimal unreadable-limits final-review stale-builder draft-costs trait-undo regroup-units undo-from-library import-ids undo-weapons undo-own-costs; do git log -1 --format="%h $b" fix/$b; done
+for b in data-safety save-and-access import-identity accessibility accessibility-followup release-readiness browser-compat trait-cost-decimal unreadable-limits final-review stale-builder draft-costs trait-undo regroup-units undo-from-library import-ids undo-weapons undo-own-costs conflict-and-clone-costs; do git log -1 --format="%h $b" fix/$b; done
 git log -1 --format=%h feat/move-between-groups
 ```
 
@@ -17,7 +17,7 @@ Expected: `8d7d3d7`, then `2b72d42`, `c2639cc`, `74053a1`, `a41f5db`, `53aa705`,
 `fda99af`, `c6838ec`, `c8aa84b`, `f2fdf7c`,
 `20f84ba`, `4a11c9a`,
 `02d347a`, `337d3eb`, `3c2b470`,
-`8ba3a90`, `60fec72` (branch 17), `7339ec7` (branch 18), `b81b3e5` (branch 19), `30a95fb` (branch 16). Branch 20 is on top of those. If `main` has moved, stop: the stack has to be brought up to date and tested again first.
+`8ba3a90`, `60fec72` (branch 17), `7339ec7` (branch 18), `b81b3e5` (branch 19), `33f38be` (branch 20), `30a95fb` (branch 16). Branch 21 is on top of those. If `main` has moved, stop: the stack has to be brought up to date and tested again first.
 
 ## 2. Read the changes, in this order
 
@@ -93,12 +93,14 @@ and `separate` in `_migrateState`.
 **Branch 20, `fix/conflict-and-clone-costs`,** finishes 7 and 19: `_storedStep`, the loop in
 `renew`, `cloneUnit`, and the first line of the `beforeinput` listener.
 
-**To stop earlier:** only after branch 6 (worktree `release-readiness`). 7 to 20 belong together.
+**Branch 21, `fix/undo-conflict-review`,** corrects 20: `priced`, and where `renew` leaves a way back.
+
+**To stop earlier:** only after branch 6 (worktree `release-readiness`). 7 to 21 belong together.
 
 ## 3. Run the tests on the top of the stack
 
 ```bash
-cd ~/repos/laserstorm-force-builder-worktrees/conflict-and-clone
+cd ~/repos/laserstorm-force-builder-worktrees/undo-conflict-review
 node --test tools/data_safety.test.js tools/import_identity.test.js tools/release.test.js
 npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install chromium
 node --test --test-concurrency=1 tools/ui.test.js tools/a11y.test.js tools/first_use.test.js
@@ -144,9 +146,9 @@ First branches 1 to 6, which also bring the tests to GitHub, then everything els
 2. Wait for both jobs of the Tests workflow. It runs for the first time there.
 3. Merge with a merge commit, so that it can be undone in one step. Pages then deploys.
 4. Open the live site, reload, and check that your own lists are there.
-5. The same with `fix/conflict-and-clone-costs`.
+5. The same with `fix/undo-conflict-review`.
 
-In smaller steps, `main` may stop after 2, 3, 5 or 6, but **never after 1, 4, or 7 to 19.**
+In smaller steps, `main` may stop after 2, 3, 5 or 6, but **never after 1, 4, or 7 to 20.**
 
 ## 6. If something is wrong
 
