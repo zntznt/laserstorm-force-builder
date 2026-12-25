@@ -64,6 +64,18 @@ nav{background:var(--surface-nav);border-bottom:2px solid var(--accent);display:
 .nav-label{overflow:hidden;max-width:0;opacity:0;margin-left:0;transition:max-width .22s ease,opacity .18s ease,margin-left .22s ease}
 .nav-tab:hover .nav-label,.nav-tab:focus-visible .nav-label,.nav-tab.active .nav-label{max-width:160px;opacity:1;margin-left:6px}
 @media(min-width:1180px){.nav-label{max-width:190px;opacity:1;margin-left:5px}.nav-tab{padding:10px 9px;letter-spacing:.4px}}
+/* One line on phones held sideways and small tablets: the name gives way first, then the tabs scroll */
+@media(min-width:641px) and (max-width:1023px){
+  nav{flex-wrap:nowrap}
+  .nav-brand{flex-shrink:1000;min-width:90px;overflow:hidden;text-overflow:ellipsis;letter-spacing:1px;padding:10px 8px 10px 14px}
+  .nav-tabs{min-width:0;overflow-x:auto;scrollbar-width:none}
+  .nav-tabs::-webkit-scrollbar{display:none}
+  .nav-tab{flex-shrink:0;padding:10px 8px}
+  nav .nav-tab:focus-visible{outline-offset:-3px}   /* the strip would cut it off */
+  .nav-tab.active .nav-label{transition:none}   /* showPage measures it to bring it into view */
+  #nav-undo-btn,.nav-buy-link{flex-shrink:0;white-space:nowrap}
+  #nav-undo-btn{margin-right:8px}
+}
 @media(min-width:1180px) and (max-width:1399px){.nav-brand{font-size:19px;letter-spacing:.5px;padding:10px 8px 10px 14px}.nav-tab{padding:10px 6px;font-size:11px;letter-spacing:0}}
 .page{display:none;padding:20px;max-width:1200px;margin:0 auto}
 .page.active{display:block}

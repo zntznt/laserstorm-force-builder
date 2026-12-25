@@ -1254,6 +1254,23 @@ for (const [typed, target] of [['1,500', 1500], ['2,5', 25], ['1.500', 1], ['1e3
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('ls_army_builder')).armies[0].pointsLimit), target);
   });
 }
+for (const width of [641, 700, 750, 844, 932, 1024, 1179, 1180]) {   // phones on their side, small tablets
+  test(`the header is one line at ${width}px, with everything in reach`, async () => {
+    await open(width, 390, data());
+    await page.evaluate(() => { state.armies[0].name = 'Changed'; saveState(); });   // shows Undo
+    for (const tab of ['builder', 'forces', 'data']) {   // the first, the longest and the last
+      await page.click('#tab-' + tab);
+      await page.waitForTimeout(400);   // the label opens slowly
+      const r = await page.evaluate(id => {
+        const box = q => document.querySelector(q).getBoundingClientRect(), strip = box('.nav-tabs'), tab = box(id);
+        return { height: box('nav').height, brand: box('.nav-brand').width, right: Math.max(box('#nav-undo-btn').right, box('.nav-buy-link').right),
+          tabShown: tab.left >= strip.left - 1 && tab.right <= strip.right + 1, apart: strip.right <= box('#nav-undo-btn').left + 1 && box('#nav-undo-btn').right + 6 <= box('.nav-buy-link').left };
+      }, '#tab-' + tab);
+      assert.ok(r.height < 56, `${tab}: ${r.height}px high`);
+      assert.ok(r.brand >= 80 && r.right <= width && r.tabShown && r.apart, tab + JSON.stringify(r));
+    }
+  });
+}
 test('mechanized cards stay side by side on a wide screen', async () => {
   await open(1200, 900, data());
   await page.evaluate(() => { showPage('armies'); selectArmy('army_2'); });
