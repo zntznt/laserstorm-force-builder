@@ -63,6 +63,17 @@ for (const typed of ['1,500', '1500 ', '1 500', '1500pts']) {
     await page.close();
   });
 }
+for (const [typed, target] of [['1e3', 1], ['-500', null], ['10-20', 2000]]) {   // as Chrome reads them
+  test(`typing "${typed}" as an army's target never becomes another number`, async () => {
+    const page = await openArmy();
+    await page.focus(TARGET);
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type(typed);
+    await page.keyboard.press('Tab');
+    assert.equal(await saved(page), target);
+    await page.close();
+  });
+}
 test('a target the browser cannot read leaves the saved one alone', async () => {
   const page = await openArmy();
   await page.focus(TARGET);

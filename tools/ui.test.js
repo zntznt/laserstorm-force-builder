@@ -959,7 +959,8 @@ test('a unit set aside keeps its own cost through another tab\'s version', async
 test('trait edits on both sides of a conflict are each taken back', async () => {
   await openDraft();
   await conflict(() => { state.armies[0].name = 'Theirs'; saveState(); }, async () => { await setTrait('2'); await setTrait('6'); });
-  await undo();
+  await undo();   // their version, which never had either edit
+  assert.deepEqual(await formTraits(), OWN);
   await undo();
   assert.deepEqual(await formTraits(), ['2 x', '2 x']);
   await undo();
@@ -991,6 +992,91 @@ test('a trait edit the other tab knew stays in its version', async () => {
   await conflict(() => { state.customTraits[0].cost = 1; saveState(); }, armyChange);
   await undo();
   assert.deepEqual(await formTraits(), ['1 x', '1 x']);
+  await undo();
+  assert.deepEqual(await formTraits(), ['2 x', '2 x']);
+  await undo();
+  assert.deepEqual(await formTraits(), OWN);
+});
+const theirArmy = () => { state.armies[0].name = 'Theirs'; saveState(); };
+test('saving right after going back to another tab\'s version stores what the unit paid there', async () => {
+  await openDraft();
+  await conflict(theirArmy, () => setTrait('2'));
+  await undo();
+  await update();
+  assert.deepEqual(await page.evaluate(() => { const u = JSON.parse(localStorage.getItem('ls_army_builder')).customUnits.at(-1); return [u.standTraits[0].slice(1, 3), u.weapons[0].traits[0][1]]; }), [[3, 'own text'], 4]);
+});
+test('a price another tab set reaches only what a unit pays by the list, also after an edit it never had', async () => {
+  await openDraft();
+  await page.evaluate(() => { currentBuilderTraits = [['Zeal', 1, 'x']]; calculateBuilder(); });
+  await conflict(() => { state.customTraits[0].cost = 5; saveState(); }, async () => { await setTrait('2'); await armyChange(); });
+  await undo();
+  assert.deepEqual(await formTraits(), ['5 x', '4 x']);
+  await undo();
+  assert.deepEqual(await formTraits(), ['2 x', '2 x']);
+  await undo();
+  assert.deepEqual(await formTraits(), ['1 x', '4 x']);
+});
+test('a trait picked between two edits another tab never had follows its price', async () => {
+  await openDraft();
+  await conflict(() => { state.customTraits[0].cost = 5; saveState(); }, async () => { await setTrait('2'); await repickStand(); await setTrait('6'); });
+  await undo();
+  assert.deepEqual(await formTraits(), ['5 x', '4 x']);
+  await undo();
+  assert.deepEqual(await formTraits(), ['2 x', '2 x']);
+});
+test('only edits the other tab never had are taken back with its version', async () => {
+  await openDraft();
+  await setTrait('2');
+  await conflict(theirArmy, () => setTrait('6'));
+  await undo();
+  assert.deepEqual(await formTraits(), ['2 x', '2 x']);
+  await undo(); await undo();
+  assert.deepEqual(await formTraits(), OWN);
+});
+for (const [what, before] of [
+  ['a failed import', () => page.evaluate(() => { try { _atomicImport(() => { state.armies[0].name = 'Imported'; saveState(); throw new Error('no'); }); } catch (e) {} })],
+  ['taking over another tab\'s version', () => otherTab(() => { state.armies.push({ ...state.armies[0], id: 'army_9' }); saveState(); })],
+]) {
+  test(`edits the other tab never had are still known after ${what}`, async () => {
+    await openDraft();
+    await before();
+    await conflict(theirArmy, () => setTrait('2'));
+    await undo();
+    assert.deepEqual(await formTraits(), OWN);
+  });
+}
+test('a count chosen after an edit another tab never had stays', async () => {
+  await openDraft();
+  await page.evaluate(() => { state.customTraits[0].stackable = true; currentBuilderTraits = [['Zeal', 3, 'own text', 1]]; calculateBuilder(); saveState(); });
+  await conflict(theirArmy, async () => {
+    await setTrait('2');
+    await page.evaluate(() => openTraitPicker('stand'));
+    await pick('Zeal').getByRole('button', { name: 'More' }).click();
+    await page.keyboard.press('Escape');
+  });
+  await undo();
+  assert.deepEqual(await page.evaluate(() => [currentBuilderTraits[0][1], traitCount(currentBuilderTraits[0])]), [3, 2]);
+});
+test('an undo during a conflict does not take back edits the other tab has', async () => {
+  await openDraft();
+  await setTrait('2');
+  await armyChange();
+  await conflict(() => { state.armies.push({ ...state.armies[0], id: 'army_9' }); saveState(); }, undo);
+  await undo();
+  assert.deepEqual(await formTraits(), ['2 x', '2 x']);
+});
+test('unsaved typing in a saved unit goes on in another tab\'s version, at its own costs', async () => {
+  await openOwn();
+  await page.evaluate(() => editUnit('custom_1'));
+  await page.fill('#b-speed', '7');
+  await conflict(theirArmy, () => setTrait('2'));
+  await undo();
+  assert.deepEqual([await formTraits(), await page.inputValue('#b-speed'), await offered()], [OWN, '7', false]);
+});
+test('a clone keeps the own costs of its original when both it and a trait edit are undone', async () => {
+  await openOwn();
+  await setTrait('2');
+  await page.evaluate(() => cloneUnit('custom_1'));
   await undo();
   assert.deepEqual(await formTraits(), ['2 x', '2 x']);
   await undo();
@@ -1079,6 +1165,17 @@ for (const width of [320, 361, 375, 390, 414, 640]) {
     assert.deepEqual(cut, []);
     assert.equal(await page.locator('#page-armies .mech-half').count(), 2);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'page scrolls sideways');
+  });
+}
+// As in the version before the filter for Firefox: these can't be told from what was meant
+for (const [typed, target] of [['1,500', 1500], ['2,5', 25], ['1.500', 1], ['1e3', 1], ['-500', null]]) {
+  test(`typing "${typed}" as a target in Chrome still means ${target}`, async () => {
+    const d = data(); d.armies[0].pointsLimit = 2000;
+    await open(1200, 900, d);
+    await page.evaluate(() => { showPage('armies'); selectArmy('army_1'); });
+    await page.focus('[onchange^=setArmyPtsLimit]');
+    await page.keyboard.press('Control+a'); await page.keyboard.type(typed); await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('ls_army_builder')).armies[0].pointsLimit), target);
   });
 }
 test('mechanized cards stay side by side on a wide screen', async () => {
