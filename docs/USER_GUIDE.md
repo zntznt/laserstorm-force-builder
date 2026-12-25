@@ -326,7 +326,8 @@ Choose your options:
 
 Click **Print** and a formatted sheet opens in a new tab, ready for your
 browser's print dialog (or "Save as PDF"). The sheet leads with an overview and
-roster, then gives a full card for every unit, and paginates automatically.
+roster, then gives a full card for every unit, and paginates automatically. A
+battle group without units or notes is listed in the overview but gets no page.
 
 ![A printed task-force sheet](images/print-sheet.png)
 

@@ -1278,6 +1278,51 @@ test('mechanized cards stay side by side on a wide screen', async () => {
   assert.equal(a, b);
 });
 
+// -------------------------------------------------------------------- print
+// Prints groups filled as told into a window of its own; print() itself does nothing.
+async function printed(groups, { mode = 'custom', force = false, paper = 'letter' } = {}) {
+  const d = data(), entry = i => ({ id: 'e' + i, unitId: 'std_reg_inf', unitType: 'unit', qty: 1 });
+  d.armies[1] = { ...d.armies[1], bgCount: groups.length, bgIconMode: mode,
+    battleGroups: groups.map((g, i) => ({ id: 'bg' + i, name: 'Group ' + 'ABCDE'[i], symbol: 'flag', entries: g.units ? [entry(i)] : [], ...g.more })) };
+  d.expeditionaryForces[0].armyGroups[0].armyIds = ['army_2', 'army_2b'];
+  d.armies.push({ ...d.armies[1], id: 'army_2b', name: 'Second' });
+  await page.context().addInitScript(() => { window.print = () => {}; });
+  await open(1200, 900, d);
+  const [sheet] = await Promise.all([page.context().waitForEvent('page'), page.evaluate(([force, paper]) => {
+    const real = window.open;
+    window.open = (...a) => { const w = real.apply(window, a); w.print = () => {}; return w; };
+    force ? printForce('ef_1', paper, 'color') : printArmy('army_2', paper, 'color');
+  }, [force, paper])]);
+  await sheet.waitForSelector('.print-page');
+  const pages = await sheet.locator('.print-page').evaluateAll(l => l.map(e => e.innerText.replace(/\s+/g, ' ')));
+  await sheet.close();
+  return pages;
+}
+const groupPages = pages => pages.map(p => /^(Group [A-E]) /i.exec(p)?.[1].toUpperCase()).filter(Boolean);
+test('a battle group with nothing in it gets no page of its own, but stays in the overview', async () => {
+  const pages = await printed([{ units: true }, {}, { units: true }, { more: { notes: '  ' } }]);
+  assert.deepEqual(groupPages(pages), ['GROUP A', 'GROUP C']);
+  assert.equal(pages.length, 3);
+  for (const name of ['Group A', 'Group B', 'Group C', 'Group D']) assert.match(pages[0], new RegExp(name, 'i'));
+  assert.match(pages[0], /Group B 0 units · 0 pts/i);
+});
+test('an empty battle group with notes keeps its page', async () => {
+  const pages = await printed([{ more: { notes: 'Reserve: arrives turn 3' } }, {}], { paper: 'a4' });
+  assert.deepEqual(groupPages(pages), ['GROUP A']);
+  assert.match(pages[1], /Reserve: arrives turn 3/);
+});
+for (const [mode, sign] of [['roman', 'III'], ['numbers', '3'], ['letters', 'C'], ['greek', 'γ']]) {
+  test(`a battle group keeps its own sign (${mode}) when the one before it is left out`, async () => {
+    const pages = await printed([{ units: true }, {}, { units: true }], { mode });
+    assert.deepEqual(groupPages(pages), ['GROUP A', 'GROUP C']);
+    assert.match(pages[2], new RegExp(`^Group C 1 unit · \\d+ pts ${sign} `, 'i'));
+  });
+}
+test('a force leaves them out too, and an army with nothing prints its overview only', async () => {
+  assert.deepEqual(groupPages(await printed([{ units: true }, {}], { force: true })), ['GROUP A', 'GROUP A']);
+  assert.equal((await printed([{}, {}, {}])).length, 1);
+});
+
 // ------------------------------------------------- moving units between groups
 // Five of one unit in a task force: 2 in group One, 1 in Two, 2 free. A second unit is all in One.
 async function openSplit() {

@@ -9245,6 +9245,7 @@ function _buildArmyPrintContent(army, pal, gray) {
   </div>`;
 
   const bgPages = bgList.map(bg => {
+    if (!(bg.entries||[]).length && !(bg.notes||"").trim()) return "";   // the overview lists it
     const sd      = bgDesignation(army, bg);
     const bgPt    = bgPoints(bg);
     const bgSz    = bgUnitCount(bg);
