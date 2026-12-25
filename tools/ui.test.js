@@ -901,7 +901,7 @@ const OWN = ['3 own text', '4 x'];
 const armyChange = () => page.evaluate(() => { state.armies[0].name = 'Mine'; saveState(); });
 const other = async () => { await armyChange(); await undo(); };   // a change made and taken back: all units are read anew
 // Another tab saves before this one hears of it, this one changes something too, and the user keeps this version.
-async function conflict(theirs, mine) {
+async function conflict(theirs, mine, full = false) {
   await page.evaluate(() => { window.busy = true; });
   const tab = await page.context().newPage();
   await tab.goto(page.url());
@@ -910,7 +910,7 @@ async function conflict(theirs, mine) {
   await mine();
   await page.evaluate(() => { window.busy = false; });
   await page.click('#unsaved-use'); await page.click('#unsaved-use');   // it asks first
-  assert.equal(await page.isVisible('#unsaved-banner'), false);
+  assert.equal(await page.isVisible('#unsaved-banner'), full);
 }
 const repickStand = async () => {
   await page.evaluate(() => openTraitPicker('stand'));
@@ -1045,6 +1045,14 @@ for (const [what, before] of [
     assert.deepEqual(await formTraits(), OWN);
   });
 }
+test('an edit the other tab knew stays in its version, also after a failed import', async () => {
+  await openDraft();
+  await setTrait('2');
+  await page.evaluate(() => { try { _atomicImport(() => { state.armies[0].name = 'Imported'; saveState(); throw new Error('no'); }); } catch (e) {} });
+  await conflict(theirArmy, armyChange);
+  await undo();
+  assert.deepEqual(await formTraits(), ['2 x', '2 x']);
+});
 test('a count chosen after an edit another tab never had stays', async () => {
   await openDraft();
   await page.evaluate(() => { state.customTraits[0].stackable = true; currentBuilderTraits = [['Zeal', 3, 'own text', 1]]; calculateBuilder(); saveState(); });
@@ -1079,6 +1087,74 @@ test('a clone keeps the own costs of its original when both it and a trait edit 
   await page.evaluate(() => cloneUnit('custom_1'));
   await undo();
   assert.deepEqual(await formTraits(), ['2 x', '2 x']);
+  await undo();
+  assert.deepEqual(await formTraits(), OWN);
+});
+// A second trait, Bold, lists at 1; the unsaved unit pays that for it.
+async function openTwoTraits() {
+  await openDraft();
+  await page.evaluate(() => { state.customTraits.push({ ...state.customTraits[0], id: 't2', name: 'Bold' }); saveState(); currentBuilderTraits = [['Zeal', 3, 'own text'], ['Bold', 1, 'x']]; calculateBuilder(); });
+}
+const setBold = cost => page.evaluate(cost => { openCustomTraitModal(); editCustomTrait('t2'); document.getElementById('ct-cost').value = cost; saveCustomTrait(); closeModal('modal-custom-trait'); }, cost);
+const zealBold = () => page.evaluate(() => ['Zeal', 'Bold'].map(n => currentBuilderTraits.find(t => t[0] === n)[1]));
+const theirBold = cost => new Function(`state.customTraits[1].cost = ${cost}; saveState();`);
+const pickBold = async () => {
+  await page.evaluate(() => openTraitPicker('stand'));
+  await pick('Bold').locator('input').uncheck(); await pick('Bold').locator('input').check();
+  await page.keyboard.press('Escape');
+};
+test('edits of two traits during a conflict are taken back one by one', async () => {
+  await openTwoTraits();
+  await conflict(theirBold(2), async () => { await setTrait('5'); await setBold('7'); });
+  await undo();
+  assert.deepEqual(await zealBold(), [3, 2]);
+  await undo();   // only the edit of Bold
+  assert.deepEqual(await zealBold(), [5, 1]);
+  await undo();
+  assert.deepEqual(await zealBold(), [3, 1]);
+});
+test('a trait picked after a restore has the list price from before it, with another tab\'s version in between', async () => {
+  await openTwoTraits();
+  await restore(b => { b.customTraits[1].cost = 4; });
+  await page.click('#tab-builder');
+  await pickBold();
+  await conflict(theirBold(7), other);
+  await undo();
+  assert.deepEqual(await zealBold(), [3, 7]);
+  await undo();
+  assert.deepEqual(await zealBold(), [3, 1]);
+});
+test('two versions of another tab are each followed on the way back', async () => {
+  await openTwoTraits();
+  await page.evaluate(() => { const real = Storage.prototype.setItem; window.free = () => { Storage.prototype.setItem = real; }; });
+  await conflict(theirBold(2), async () => {
+    await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+    await armyChange();
+  }, true);
+  await conflict(theirBold(7), () => page.evaluate(() => { free(); _showUnsavedNotice(); }));   // as the event it missed would
+  await undo();
+  assert.deepEqual(await zealBold(), [3, 7]);
+  await undo();
+  assert.deepEqual(await zealBold(), [3, 2]);
+  await undo();
+  assert.deepEqual(await zealBold(), [3, 1]);
+});
+test('an edit made after an undo during a conflict is one the other tab never had', async () => {
+  await openTwoTraits();
+  await setBold('2');
+  await conflict(theirBold(4), async () => { await armyChange(); await undo(); await undo(); await setTrait('5'); });
+  await undo();
+  assert.deepEqual(await zealBold(), [3, 4]);
+  await undo();
+  assert.deepEqual(await zealBold(), [3, 1]);
+});
+test('an edit followed by more than 30 changes during a conflict is still one the other tab never had', async () => {
+  await openDraft();
+  await conflict(theirArmy, async () => {
+    await page.evaluate(() => { for (let i = 0; i < 20; i++) { state.armies[0].name = 'a' + i; saveState(); } });
+    await setTrait('2');
+    await page.evaluate(() => { for (let i = 0; i < 15; i++) { state.armies[0].name = 'b' + i; saveState(); } });
+  });
   await undo();
   assert.deepEqual(await formTraits(), OWN);
 });

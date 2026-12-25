@@ -1897,7 +1897,7 @@ const _UNDO_LIMIT = 30;
 // json can't hold of the units in it (see _traitWas). If another tab made that version, other
 // has the steps it never knew of.
 const _undoStack = [];
-let _storedStep;   // the latest step when this tab last wrote to storage
+let _storedStep;   // the latest step that other tabs can know of: the last one when this tab wrote to storage
 
 const _EMPTY_STATE = JSON.stringify({schemaVersion:SCHEMA_VERSION,customUnits:[],customFactions:[],customTraits:[],customTFTypes:[],customTacticalAssets:[],taskForces:[],armies:[],expeditionaryForces:[],tfTemplates:[]});
 
@@ -1980,8 +1980,7 @@ function useThisVersion() {
   if (_unsavedJSON === null) return;
   const other = localStorage.getItem("ls_army_builder");
   if (other !== null) {
-    const at = _undoStack.lastIndexOf(_storedStep);   // gone if it was undone since: then the other tab knew all of these
-    _undoStack.push({ json:other, other:at<0 && _storedStep ? [] : _undoStack.slice(at+1) });
+    _undoStack.push({ json:other, other:_undoStack.slice(_undoStack.lastIndexOf(_storedStep)+1) });
     _updateUndoBtn();
   }
   _diskJSON = other;
@@ -2010,6 +2009,7 @@ function undoState() {
   _slotAssignedMap = null;
   if (!_undoStack.length) return;
   const step = _undoStack.pop(), prev = step.json;
+  if (step === _storedStep) _storedStep = _undoStack.at(-1);
   const undoesRestore = _beforeRestore && _beforeRestore.step === step;
   const record = undoesRestore ? _beforeRestore.record : _loadBackupMeta();
   if(undoesRestore) _beforeRestore = null;
@@ -4147,6 +4147,12 @@ function _syncBuilder(oldUnits, oldTraits, undone, made) {
   const pair = id => [oldUnits, state.customUnits].map(l=>l.find(u=>u.id===id));
   // All but the traits. Roles are worked out again on every save.
   const rest = u => json({ ...u, allowedRoles:0, standTraits:0, weapons:(u.weapons||[]).map(w=>({ ...w, traits:0 })) });
+  const pricesOf = step => JSON.parse(step.json).customTraits||[];
+  // A trait of a unit under other list prices: its own cost stays
+  const priced = (t, from, to) => {
+    const o = from.find(o=>traitNameEq(o.name,t[0])), n = o && to.find(n=>n.id===o.id);
+    return !n || json(o)===json(n) ? t : [n.name, t[1]===(o.cost||0) ? n.cost||0 : t[1], n.description, ...t.slice(3)];
+  };
   // One trait of a unit, as it should be now. was/now: the same list in the library, before and after. i: its place in the list.
   const renew = (t, was, now, i) => {
     const before = undone && _traitWas.get(t);
@@ -4157,15 +4163,13 @@ function _syncBuilder(oldUnits, oldTraits, undone, made) {
     }
     // Another tab's version: first without the edits it never had
     let own = t, list = oldTraits;
-    for(let step; (step = undone?.other?.find(s=>s.trait && s.trait===_traitWas.get(own)?.edit)); list = JSON.parse(step.json).customTraits||[]) own = _traitWas.get(own).was;
-    const o = list.find(o=>traitNameEq(o.name,own[0])), n = o && state.customTraits.find(n=>n.id===o.id);
-    const same = !n || json(o)===json(n);
-    if(same && own===t) return t;
-    const next = same ? own.slice() : [n.name, own[1]===(o.cost||0) ? n.cost||0 : own[1], n.description, ...own.slice(3)];
-    if(t.length>3) next.splice(3, next.length, ...t.slice(3));   // a count chosen since stays
-    _likeTrait(next, t);
-    // One that was there before a trait edit knows already; one that doesn't was picked after it
-    if(made && !made.trait && _traitWas.get(t)?.edit!==made) _traitWas.set(next, { edit:made, was:_likeTrait(t.slice(), t) });
+    for(let step; (step = undone?.other?.find(s=>s.trait && s.trait===_traitWas.get(own)?.edit)); list = pricesOf(step)) own = _traitWas.get(own).was;
+    let next = priced(own, list, state.customTraits);
+    if(next===t) return t;
+    next = _likeTrait([...next.slice(0,3), ...t.slice(3)], t);   // a count chosen since stays
+    // Where the next undo leads: known if that step changed this trait, else worked out from its prices
+    const edit = made && (made.trait||made);
+    if(edit && _traitWas.get(t)?.edit!==edit) _traitWas.set(next, { edit, was:_likeTrait(priced(t, oldTraits, pricesOf(made)).slice(), t) });
     return next;
   };
   const lists = (u, id) => {
@@ -10920,7 +10924,6 @@ window.addEventListener("storage", function(e) {
   _syncBuilder(customUnits, customTraits);
   document.getElementById("import-notes-undo").style.display = "none";   // no longer true
   _undoStack.length = 0;
-  _storedStep = undefined;
   _updateUndoBtn();
   _rerenderCurrentPage();
   showToast("Updated with changes from another tab");

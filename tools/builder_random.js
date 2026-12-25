@@ -93,9 +93,10 @@ function play([seed, steps]) {
       t.cost = any([1, 3, 4, 7].filter(c => c !== t.cost));   // often what a unit pays on its own
       localStorage.setItem('ls_army_builder', JSON.stringify(s));
       change('conflict', () => { state.armies.push({ id: 'x' + ++names, name: 'x', bgCount: 1, armyType: 'tf', taskForceIds: [], battleGroups: [] }); saveState(); });
+      const edits = R(3); for (let i = 0; i < edits; i++) OPS.trait();
       useThisVersion();
       past.push({ library: JSON.stringify([s.customUnits, s.customTraits, s.customFactions, s.armies]) });
-      if (R(2)) return OPS.undo() || OPS.undo();   // through the other version and back
+      if (R(2)) for (let i = 0; i < edits + 2; i++) { const e = OPS.undo(); if (e) return e; }   // through the other version and back
     },
     restore() {
       if (R(2)) { backup = JSON.stringify(state); log.push('backup'); return; }
