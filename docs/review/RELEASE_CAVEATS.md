@@ -161,6 +161,10 @@ Found later, and small:
   before, and the preview says so. Any other file is refused if two of its items share an id,
   and nothing is imported. The exception is two slots of one task force: the
   battle groups then use the second, as in the published version.
+- Two rare cases still show an unsaved unit with its own trait cost at a wrong cost, after "Use
+  this version" and more undos: a trait edit the other tab knew was undone during the conflict,
+  or two conflicts in a row with full storage. Units in the library aren't affected. The version
+  before these branches gets both wrong too.
 - `compare_backup.js` treats ids as the app does: always text. The app never makes other
   ids. In a hand-made file with numbers as ids, the app drops the links from armies to
   task forces and from forces to armies. The tool reports that as changed points.
