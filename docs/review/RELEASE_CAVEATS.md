@@ -1,7 +1,7 @@
 # Release caveats
 
-What to know before releasing the 2026-12 work. None of it has been merged,
-pushed or released.
+What to know before releasing the 2026-12 work. It goes out in two waves: branches 1 to 6,
+then 7 to 20.
 
 ## Merging is releasing
 
@@ -31,6 +31,7 @@ The branches are stacked: each contains the ones above it.
 | 17 | `fix/import-ids` | A file in which two records share an id is refused, or its records are told apart if it is a full backup |
 | 18 | `fix/undo-weapons` | Corrections to 15: undo no longer gives a weapon the trait cost of one that was removed |
 | 19 | `fix/undo-own-costs` | Undo gives an unsaved unit its own trait costs back in two more cases: a copy whose saving was undone, and another tab's version in between |
+| 20 | `fix/conflict-and-clone-costs` | The same for a clone, and right after going back to another tab's version. Numbers typed in Chrome are read as before again (changed by 7) |
 
 **Never merge 1 without 2.** On its own, 1 can take a healthy older save for a
 damaged one when the browser's storage is full: the app opens empty and moves the
@@ -93,30 +94,26 @@ changed.
 
 ## How formatted numbers are read
 
-**Decide this before merging branch 7.** Its number fix (`759966c`) stops Firefox from
-losing values, but it also changes what some input means in Chrome.
+Chrome reads every number exactly as the version before these branches did. Firefox used to
+lose what it couldn't read; it now reads the same as Chrome.
 
-Measured in Chrome 153 and Firefox 159 set to English, typed and pasted, as the
-target of an army that had 2000. `main` and branch 6 behave the same.
+Typed in Chrome 153 and Firefox 159 set to English, as the target of an army that had 2000:
 
-| Entered | Chrome before | Firefox before | Both with branch 7 |
+| Entered | Chrome | Firefox before | Firefox now |
 |---|---|---|---|
-| `1,500`, `1 500`, `1'500` | 1500 | target erased | 1500 |
+| `1,500`, `1 500` | 1500 | target erased | 1500 |
 | `2,5` | 25 | target erased | 25 |
 | `1.500`, `2.5` | 1, 2 | 1, 2 | 1, 2 |
-| `1.500,00` | 1 | target erased | 1 |
-| `1.500.000` | 1 | target erased | Chrome 1; Firefox keeps 2000 |
-| `-500` | target erased | target erased | **500** |
-| `10-20` | target erased | target erased | **1020** |
-| `1e3` | 1 | 1 | **13** |
+| `-500` | target erased | target erased | target erased |
+| `10-20` | 2000 stays (was erased) | target erased | 2000 stays |
+| `1e3` | 1 | 1 | 1 |
 
-- **Chrome set to German** reads a comma as a decimal sign. There `2,5` was 2 and is
-  now **25**, and `1,500` was 1 and is now **1500**. So the fix assumes that a comma
-  never marks a fraction in a whole-number field.
-- **Text composed by an input method** can't be stopped by the page, and the fix then
-  adds it again: composing `1,500` in Chrome saved **115150150015001500**. This was
-  simulated with developer tools. No real keyboard is known to do it, and phones
-  weren't tested. Ordinary typing and pasting are not affected.
+- **Chrome set to German** reads a comma as a decimal sign: `2,5` is 2 and `1,500` is 1,
+  as before. Firefox set to German wasn't tested.
+- **Other engines** (Safari, every browser on an iPhone) get the same filter as Firefox.
+  That wasn't tested there.
+- Branch 7 alone reads some of these differently in Chrome (`-500` as 500, `1e3` as 13), and
+  can garble text composed by an input method. Branch 20 takes that back, so don't stop between them.
 - **Dialogs.** Up to branch 8, a limit the browser can't read (`1.500.000` in Firefox, a
   lone `.` in Chrome) in Edit Army, Edit Task Force, Edit Force or a trait's stack cap
   removes the saved limit without a message. Branch 9 refuses it, says so at the field
@@ -124,8 +121,8 @@ target of an army that had 2000. `main` and branch 6 behave the same.
   `1.5` becomes 1, as before.
 - **Unit size and stats** drop the same characters. What still can't be read gives the
   default, as before.
-- **A custom trait's cost** may be negative or a half. On branch 7, `0,5` is still 5 in
-  English Chrome and 0.5 in German Chrome. Branch 8 refuses it in every browser:
+- **A custom trait's cost** may be negative or a half. `0,5` was 5 in English Chrome and 0.5
+  in German Chrome. Branch 8 refuses it in every browser:
   "Enter a number with a dot, like 0.5." The saved cost stays, and so do the points of saved units.
   German Chrome loses a spelling that worked, and the field loses its up and down
   arrows. Costs already saved as 5 by mistake can't be told apart from real ones.
@@ -135,8 +132,7 @@ target of an army that had 2000. `main` and branch 6 behave the same.
   was ticked, until branch 10. Changing the trait's cost still reaches every unit;
   typing the same cost again counts as no change.
 
-What the filter leaves is visible while you type. The exception is `1.500`: the
-field still shows it while 1 is used.
+The field still shows `1.500` while 1 is used.
 
 ## Known and left as they are
 
@@ -164,11 +160,6 @@ Found later, and small:
   before, and the preview says so. Any other file is refused if two of its items share an id,
   and nothing is imported. The exception is two slots of one task force: the
   battle groups then use the second, as in the published version.
-- Right after a trait's price was changed during a conflict between two tabs, "Use this
-  version" and one undo show an unsaved unit at the other tab's list price instead of its own
-  cost. The next undo puts that right; saving the unit before that stores the list price.
-- A clone made after a trait edit gets the list price, not the original's own cost, when both
-  the cloning and that edit are undone. Which of the two is right hasn't been decided.
 - `compare_backup.js` treats ids as the app does: always text. The app never makes other
   ids. In a hand-made file with numbers as ids, the app drops the links from armies to
   task forces and from forces to armies. The tool reports that as changed points.

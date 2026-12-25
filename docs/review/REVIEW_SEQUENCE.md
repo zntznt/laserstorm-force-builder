@@ -1,6 +1,6 @@
 # Review sequence
 
-For the nineteen stacked branches prepared in December 2026. Everything up to step 4
+For the twenty stacked branches prepared in December 2026. Everything up to step 4
 is local and changes nothing. **Step 5 publishes to users.**
 
 ## 1. Check that nothing has moved
@@ -9,7 +9,7 @@ is local and changes nothing. **Step 5 publishes to users.**
 cd ~/repos/laserstorm-force-builder
 git fetch origin
 git log -1 --format=%h origin/main
-for b in data-safety save-and-access import-identity accessibility accessibility-followup release-readiness browser-compat trait-cost-decimal unreadable-limits final-review stale-builder draft-costs trait-undo regroup-units undo-from-library import-ids undo-weapons; do git log -1 --format="%h $b" fix/$b; done
+for b in data-safety save-and-access import-identity accessibility accessibility-followup release-readiness browser-compat trait-cost-decimal unreadable-limits final-review stale-builder draft-costs trait-undo regroup-units undo-from-library import-ids undo-weapons undo-own-costs; do git log -1 --format="%h $b" fix/$b; done
 git log -1 --format=%h feat/move-between-groups
 ```
 
@@ -17,7 +17,7 @@ Expected: `8d7d3d7`, then `2b72d42`, `c2639cc`, `74053a1`, `a41f5db`, `53aa705`,
 `fda99af`, `c6838ec`, `c8aa84b`, `f2fdf7c`,
 `20f84ba`, `4a11c9a`,
 `02d347a`, `337d3eb`, `3c2b470`,
-`8ba3a90`, `60fec72` (branch 17), `7339ec7` (branch 18), `30a95fb` (branch 16). Branch 19 is on top of those. If `main` has moved, stop: the stack has to be brought up to date and tested again first.
+`8ba3a90`, `60fec72` (branch 17), `7339ec7` (branch 18), `b81b3e5` (branch 19), `30a95fb` (branch 16). Branch 20 is on top of those. If `main` has moved, stop: the stack has to be brought up to date and tested again first.
 
 ## 2. Read the changes, in this order
 
@@ -45,8 +45,8 @@ git log -p --reverse fix/release-readiness..fix/browser-compat
 
 Branch 7 is two separate fixes and this documentation:
 
-- `759966c` numbers typed in Firefox. **It has an open decision**: see "How formatted
-  numbers are read" in [RELEASE_CAVEATS.md](RELEASE_CAVEATS.md).
+- `759966c` numbers typed in Firefox. Branch 20 limits it to browsers other than Chrome: see
+  "How formatted numbers are read" in [RELEASE_CAVEATS.md](RELEASE_CAVEATS.md).
 - `3fc4a48` "Skip to content" in Chrome.
 
 They don't depend on each other. To publish without the first, run
@@ -89,15 +89,16 @@ and `separate` in `_migrateState`.
 `_weaponAt`: which weapon of the saved unit one in the form is.
 
 **Branch 19, `fix/undo-own-costs`,** is one commit: `_libraryWas`, and `other` in an undo step.
-It can be left out: use branch 18 and its worktree, `undo-weapons`.
 
-**To stop earlier than branch 18,** use that branch and its worktree in steps 3 and 5:
-`browser-compat`, `trait-cost` or `unreadable-limits`. Whatever is above it isn't published.
+**Branch 20, `fix/conflict-and-clone-costs`,** finishes 7 and 19: `_storedStep`, the loop in
+`renew`, `cloneUnit`, and the first line of the `beforeinput` listener.
+
+**To stop earlier:** only after branch 6 (worktree `release-readiness`). 7 to 20 belong together.
 
 ## 3. Run the tests on the top of the stack
 
 ```bash
-cd ~/repos/laserstorm-force-builder-worktrees/undo-own-costs
+cd ~/repos/laserstorm-force-builder-worktrees/conflict-and-clone
 node --test tools/data_safety.test.js tools/import_identity.test.js tools/release.test.js
 npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install chromium
 node --test --test-concurrency=1 tools/ui.test.js tools/a11y.test.js tools/first_use.test.js
@@ -114,7 +115,7 @@ npx playwright install firefox
 node --test tools/firefox_fields.js
 ```
 
-Expected: 18 pass (17 up to branch 8). That was measured with Firefox 151 and 159; this command installs
+Expected: 21 pass. That was measured with Firefox 151 and 159; this command installs
 155. To use a Playwright and a Firefox you already have, put
 `PLAYWRIGHT=<folder of the playwright package> FIREFOX=<path to its firefox>` in
 front of the second command. It has to be Playwright's own Firefox.
@@ -132,22 +133,20 @@ front of the second command. It has to be Playwright's own Firefox.
 
 Then go through "Left for the owner to decide" in
 [RELEASE_CAVEATS.md](RELEASE_CAVEATS.md) and the open
-[rules and points questions](OPEN_RULES_QUESTIONS.md). Only "How formatted numbers
-are read" has to be decided before merging branch 7.
+[rules and points questions](OPEN_RULES_QUESTIONS.md).
 
-## 5. Publish: one merge
+## 5. Publish: two waves
 
-Merge the **top** branch once. It contains the other eighteen, so users never see a
-state in between.
+First branches 1 to 6, which also bring the tests to GitHub, then everything else.
 
-1. Push `fix/undo-own-costs` and open one pull request from it into `main`.
+1. Push `fix/release-readiness` and open a pull request from it into `main`.
    Pushing it starts no release and no deployment.
 2. Wait for both jobs of the Tests workflow. It runs for the first time there.
-3. Merge with a merge commit, so that it can be undone in one step. Pages then
-   deploys.
+3. Merge with a merge commit, so that it can be undone in one step. Pages then deploys.
 4. Open the live site, reload, and check that your own lists are there.
+5. The same with `fix/conflict-and-clone-costs`.
 
-In smaller steps, `main` may stop after any other branch, but **never after 1, 4, or 10 to 17.**
+In smaller steps, `main` may stop after 2, 3, 5 or 6, but **never after 1, 4, or 7 to 19.**
 
 ## 6. If something is wrong
 
