@@ -1,0 +1,41 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Data, imports and release packaging
+        run: node --test tools/data_safety.test.js tools/import_identity.test.js tools/release.test.js
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Pages, keyboard, accessibility and first use
+        run: node --test --test-concurrency=1 tools/ui.test.js tools/a11y.test.js tools/first_use.test.js
+      - name: Points are unchanged
+        run: |
+          APP_URL="file://$PWD/index.html" node tools/golden_master.js points.json
+          diff tools/points_baseline.json points.json

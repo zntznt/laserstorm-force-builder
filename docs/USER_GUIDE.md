@@ -82,7 +82,7 @@ watch the **Calculated Points** panel update live. When you're happy, click
 
 ![The Unit Builder with a unit loaded](images/builder.png)
 
-Repeat for a few more units: a couple of fighting units, maybe a command unit,
+Click **Reset** for a blank form, then repeat for a few more units: a couple of fighting units, maybe a command unit,
 and some support. Each one lands in your **Unit Library**.
 
 ### Step 3 - Create a task force
@@ -94,7 +94,8 @@ slots, and set how many of each unit you want.
 
 ![A task force with units in its role slots](images/taskforce.png)
 
-Optionally name a **Task Force Commander** and assign a **tactical asset**.
+Every task force needs a **Task Force Commander**; a **tactical asset** is
+optional.
 
 ### Step 4 - Build an army
 
@@ -160,8 +161,11 @@ the class can't take are grayed out.
 
 - **Save to Library** stores a brand-new unit.
 - When you're **editing** an existing unit, you instead get **Update Unit**
-  (save changes in place) and **Save as New Unit** (branch off a copy).
+  (save changes in place) and **Save as New Unit** (branch off a copy). If you
+  changed the name, the app asks whether to rename the unit or keep both.
 - **Reset** clears the form to start fresh.
+- If you change the class, open another unit or start a new one before saving, a
+  notice offers to **bring back** what you were working on.
 
 You can re-open any custom unit later with **Edit**, or duplicate one with
 **Clone** (from the [library](#5-the-unit-library) or a faction page).
@@ -355,16 +359,30 @@ exports just that item, bundled with all of its dependencies.
 
 ### Importing
 
-Under **Import Data**, paste a JSON export into the box or use **Upload .json**.
-The app recognizes what it is:
+Import an army, task force or expeditionary force from its own page, with its
+**Import** button. Everything else goes under **Import Data** on the Data page.
+In each place you can **upload** the file or paste its JSON. If a file belongs
+elsewhere, the app names the right page.
 
 > **Warning:** Importing a full backup **replaces your entire collection**. Export
 > your own Full Backup first if you have work you want to keep.
 
 - A **full backup** replaces your whole collection.
-- A **selection**, **faction**, or single-item export **merges** into what you
-  have, skipping duplicates (matched by name) and giving imported task forces,
-  armies, and forces fresh IDs so nothing collides.
+- A **selection**, **faction**, or single-item export is **added** to what you
+  have. Nothing of yours is changed.
+
+When something in the file has the same name as something of yours:
+
+- If they are **identical**, yours is used and no copy is made.
+- If they **differ**, both are kept. The imported one gets a name like
+  *Guards (imported)*, and the imported army or task force uses that one, so it
+  is exactly what your friend built.
+- If it is the **same faction** with a new color, icon or description, yours is
+  kept. If another faction merely has the same name and look, the app takes it to
+  be yours and says so.
+
+The app lists what it renamed, kept or had to guess as soon as the import is
+done. **Undo** takes the whole import back.
 
 Every export carries its dependencies, so a shared file always lands intact on
 someone else's copy.
@@ -381,12 +399,14 @@ So: **export a Full Backup regularly.** Open the **Data** tab and click **Full
 Backup**, then keep the downloaded file somewhere safe. To restore it later (or
 on another device), [import](#10-sharing--importing) that file.
 
-Once you've built up some work, the app shows a reminder banner if it's been a
+The Data tab shows when you last made a backup and how much has changed since.
+Once you've built up some work, the app also shows a reminder banner if it's been a
 while since your last backup:
 
 ![The backup reminder banner](images/backup-nudge.png)
 
-- **Back up now** opens the Full Backup export.
+- **Back up now** opens the Full Backup export. The reminder goes away once you
+  download or copy it.
 - **Later** dismisses it for a while; it returns if you keep building without
   backing up.
 
@@ -394,10 +414,31 @@ The Data tab also has a **Danger Zone** that erases everything - it asks for
 confirmation, and you should take a Full Backup first if there's any chance you'll
 want your work back.
 
+### If your changes can't be saved
+
+A notice at the top says when your latest changes are not saved, and why. They
+stay open in that tab only, so click **Back up now** and download the file before
+closing it.
+
+- **Storage is full** - delete things you no longer need; your next change then
+  saves everything.
+- **Another tab saved different changes** - only one version can be stored. Click
+  **Use this version** to keep what you see here (Undo brings the other one
+  back), or reload the page to get the other tab's.
+
+### If your saved data is damaged
+
+If the app can't open your saved data, it starts empty and shows a notice at the
+top. **Download copy** saves the damaged data to a file; it may still be
+recoverable by hand. Then import your latest backup, and use **Discard copy** to
+clear the notice.
+
 ---
 
 ## 12. Tips & shortcuts
 
+- **Keyboard** - every control can be reached with **Tab** and used with **Enter**
+  or **Space**; **Escape** closes a dialog.
 - **Undo** - made a mistake? Press **Ctrl+Z** (or **Cmd+Z** on a Mac), or use the
   **Undo** button in the top bar. Undo history is per-session and isn't kept
   after a reload.

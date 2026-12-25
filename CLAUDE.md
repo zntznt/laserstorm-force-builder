@@ -9,23 +9,22 @@ tabletop wargame *LaserStorm (2nd Edition)*. Players design custom units,
 assemble them into task forces and armies, and print game-ready reference
 sheets.
 
-The **entire application is one file**: `army-builder.html` (~7,500 lines).
+The **entire application is one file**: `index.html`.
 HTML, CSS, and JavaScript are all inline. There is no build step, no
 framework, no bundler. Open the file in a browser and it runs.
 
 ## Repo layout
 
 ```
-army-builder.html        The whole app. This is what you edit.
+index.html               The whole app. This is what you edit.
 README.md                User-facing intro + quick start (points at docs/USER_GUIDE.md)
 docs/USER_GUIDE.md       Full end-user guide (every page/feature)
 docs/images/             Screenshots embedded in the docs (regenerate if the UI changes)
-factions/                Shareable faction export JSONs (e.g. mechanicum-taghmata.json)
+factions/                Shareable faction export JSONs (e.g. mechanicum.json)
 tools/build_assets.py    Regenerates the inlined offline fonts/icons (see Running & testing)
 LICENSE
-package.json             Only dependency is Playwright (for testing the app)
-.claude/                 Worktrees / agent scratch — ignore
-node_modules/            Playwright only
+.github/workflows/       test.yml (every PR and main) and release.yml (see Releasing)
+.claude/, node_modules/  Local only, not in the repo
 ```
 
 `README.md` and `docs/` are **end-user** docs (how to *use* the app); this
@@ -42,7 +41,7 @@ gitignored.
 There is no dev server built into the app — serve the file statically:
 
 ```bash
-python3 -m http.server 3000        # then open http://localhost:3000/army-builder.html
+python3 -m http.server 3000        # then open http://localhost:3000/index.html
 ```
 
 For browser automation tests, Playwright is installed. Notes from
@@ -65,9 +64,20 @@ experience:
 
 - All data lives in **`localStorage` under the key `ls_army_builder`**
   (NOT `laserstorm-army-builder-state` — that's a common mistake).
-- The in-memory state is a module-level `let state` object (line ~1382).
+- The in-memory state is a module-level `let state` object.
 - `saveState()` is the **single persistence chokepoint** — every mutation
   goes through it. It also drives the undo stack (see below).
+- `_store()` is how changes are written. It never throws. `_diskJSON` is what this
+  tab last read or wrote; if storage holds anything else (another tab's save, or
+  a damaged save there was no room to copy) it refuses to overwrite it. Whatever
+  isn't stored waits in `_unsavedJSON`, `#unsaved-banner` says why, and undo, tab
+  sync and imports all take it into account.
+- A save that can't be read moves to `ls_army_builder_corrupt` and
+  `#rescue-banner` stays up until the user discards it.
+- `_atomicImport()` wraps every importer: any throw restores memory, the stored
+  save, the undo history and the backup reminder.
+- A `storage` listener reloads state when another tab saves, and clears this
+  tab's undo stack so it can't undo the other tab's work.
 - `loadState()` runs migrations on load (legacy trait formats, BG entry
   ids, emoji→FontAwesome icon names, etc.). When changing a data shape,
   add a migration here rather than breaking old saves.
@@ -174,24 +184,24 @@ diff <(jq -S . /tmp/before.json) <(jq -S . /tmp/after.json)
 Everything is in one `<script>`. Major sections, marked by
 `// ===...` banner comments:
 
-| Section | ~line | Contents |
-|---|---|---|
-| DATA: TRAITS | 1176 | Built-in trait definitions |
-| DATA: BUILT-IN UNITS | 1319 | Representative stock units |
-| STATE | 1382 | `state` object + all module-level globals |
-| PERSISTENCE | 1455 | `saveState`/`loadState`, migrations, **undo stack** |
-| UTILITY | 1606 | `esc`, `uid`, `confirmBtn`, `unitById`, `calcPoints` |
-| NAVIGATION | 2081 | `showPage()` |
-| DATA IMPORT / EXPORT | 2110 | Data page export/import, **per-army export/import** |
-| UNIT BUILDER | 2666 | The builder page + `calculateBuilder()` |
-| FACTIONS | 3189 | Faction CRUD |
-| LIBRARY | 3890 | Unit library page |
-| TASK FORCES | 4049 | TF CRUD, `TF_TYPES`, slots |
-| TACTICAL ASSETS | 4957 | Asset CRUD |
-| ARMIES | 5149 | Army list/detail, battle groups |
-| PRINT | 6002 | Print layout generation |
-| EXPEDITIONARY FORCES | 6974 | Force list/detail |
-| INIT | 7538 | Bootstrap: `loadState()`, `showPage("builder")`, keybindings |
+| Section | Contents |
+|---|---|
+| DATA: TRAITS | Built-in trait definitions |
+| DATA: BUILT-IN UNITS | Representative stock units |
+| STATE | `state` object + all module-level globals |
+| PERSISTENCE | `saveState`/`loadState`, migrations, **undo stack** |
+| UTILITY | `esc`, `uid`, `confirmBtn`, `unitById`, `calcPoints` |
+| NAVIGATION | `showPage()` |
+| DATA IMPORT / EXPORT | Data page export/import, **per-army export/import** |
+| UNIT BUILDER | The builder page + `calculateBuilder()` |
+| FACTIONS | Faction CRUD |
+| LIBRARY | Unit library page |
+| TASK FORCES | TF CRUD, `TF_TYPES`, slots |
+| TACTICAL ASSETS | Asset CRUD |
+| ARMIES | Army list/detail, battle groups |
+| PRINT | Print layout generation |
+| EXPEDITIONARY FORCES | Force list/detail |
+| INIT | Bootstrap: `loadState()`, `showPage("builder")`, keybindings |
 
 ### Pages (tabs)
 
@@ -230,7 +240,7 @@ through everything.
 
 - `calcPoints(unit)` returns per-role point costs.
 - Role/view mapping constants: `VIEW_PTS_KEY`, `VIEW_LABELS`,
-  `ROLE_COST_MAP` (~line 3398). View types: `unit`, `independent`, `hero`,
+  `ROLE_COST_MAP`. View types: `unit`, `independent`, `hero`,
   `command`, `cmdHero`.
 - `unitById(id)` resolves built-in or custom units.
 
@@ -260,6 +270,24 @@ through everything.
     dedup library items by name; `importSelection()` gives containers — task
     forces/armies/forces — fresh IDs with remapped refs). `army` exports are
     still imported from the Armies page.
+  - **Untrusted data gate.** `_readExport()` (pasted/uploaded files) and
+    `loadState()` pass everything through `_cleanBundle()`: ids, enums and
+    unknown strings are stripped to inert characters, numeric fields become
+    numbers, malformed list items are dropped. Only the `_FREE_TEXT` fields
+    keep every character. **Adding a stored field?** Free text goes in
+    `_FREE_TEXT` (and must be `esc()`'d when rendered), a number in `_NUMERIC`.
+  - **One merge.** `_mergeBundle()` does the matching, fresh ids and remapping for
+    every importer except the full restore. Add new references there, once.
+  - **Identity** (rule in full above `_contentKey`). A shared name never makes two items the same: content has to
+    match too (`_contentKey`). Otherwise both stay, the imported one is renamed
+    "(imported)", references in the file follow it, and `_showImportNotes()`
+    tells the user. Units refer to traits **by name**, so renaming a trait means
+    renaming it inside the imported units.
+    The file is migrated *before* it is compared, and `_contentKey` leaves out
+    whatever has no effect, so an old or re-saved file still matches. A new
+    legacy migration or an unused field has to respect that.
+  - **One collector.** `collectSelectionBundle(picked)` adds everything the picked
+    items refer to, for every export except the full backup.
 - **Per-army export/import** — Export/Import buttons on the Armies page.
   `collectArmyBundle()` gathers the army plus **all dependencies**: its task
   forces, custom TF types, tactical assets, custom units, those units'
@@ -294,20 +322,66 @@ through everything.
   `e_`, `fpe_`, `ctft_`).
 - **Confirmations**: `confirmBtn(btn, action)` gives a two-click confirm on
   destructive buttons.
+- **Dialogs** open and close only through `openModal`/`closeModal`, which handle
+  focus, Escape, stacking and making the page behind inert.
+- **Clickable elements** are `<button>`s. Where a `div`/`span` has to be one, give
+  it `role="button" tabindex="0"`; Enter and Space are handled centrally. If it
+  contains other controls, put the role on its name instead of the container.
+- **Accessible by default.** Icons are `aria-hidden`; an icon-only button needs a
+  `title` or `aria-label`. `_linkLabels()` ties each `<label>` to the field beside
+  it, so call it after building form fields. Say results with `_announce()` (or
+  `showToast`/`_dataMsg`, which do). Selected, open and unavailable are exposed as
+  `aria-pressed`, `aria-expanded` and `aria-disabled`, never by colour alone.
+- **Text colours**: `--accent` is for borders; use `--accent-light` for text and
+  `--accent-fill` behind white text. Draw text in a faction's colour with
+  `_ink(color)`, which lightens it for display and never changes the stored value.
+- **Redrawing after an inline edit** goes through `_afterPress()`, or the click
+  that ended the edit is lost.
+  It also keeps an armed "are you sure?" armed and returns focus.
+- **The builder form** is replaced only by code that calls `_keepUnit()` first when
+  `_builderDirty()`, so an unfinished unit can always be brought back. Read the
+  form with `gatherBuilderUnit(_builderClass)` there: the select may already show
+  the next class, and the class limits the size.
 - After any state mutation: call `saveState()`, then re-render the affected
   view.
 
 ## Git workflow
 
-- Remote: `zntznt/laserstorm-army-builder`.
+- Remote: `zntznt/laserstorm-force-builder`.
+- **`main` is live**: GitHub Pages serves it, so a merge publishes to users.
 - **Do not commit or push unless asked.** When pushing, use
   `git push -u origin <branch>`.
 - Do not open a PR unless explicitly asked.
 
+## Releasing
+
+`release.yml` attaches the current `index.html` from `main` to a GitHub release
+as `laserstorm-force-builder.html`, after testing that exact file. It runs by hand,
+or when a push to `main` changes `.github/release-request.json`, so don't touch
+that file unless a release is wanted. `node --test tools/release.test.js`
+runs the workflow's own steps against a throwaway repository and a fake `gh`.
+
 ## Verifying changes
 
-Because the app is one file with no tests, the reliable way to confirm a
-change works is to **drive it in a browser with Playwright**: serve the
+Imports, saved data and recovery have tests that need nothing but Node:
+
+```bash
+node --test tools/data_safety.test.js tools/import_identity.test.js tools/release.test.js
+```
+
+Trait picking, phone cards, keyboard use, dialogs and full storage are checked
+in a real browser. Point it at Playwright if that isn't installed here:
+
+```bash
+PLAYWRIGHT=<path> CHROMIUM=<path> node --test tools/ui.test.js
+```
+
+`tools/a11y.test.js` measures names, contrast, target sizes, state and
+announcements on every page and dialog, and `tools/first_use.test.js` covers what
+newcomers rely on. Both run the same way. Add new dialogs to the list at the top
+of `a11y.test.js`.
+
+For everything else, the reliable way to confirm a change works is to **drive it in a browser with Playwright**: serve the
 file, seed localStorage, exercise the feature, screenshot, and assert on
 DOM/state. Save screenshots to `/tmp/design_*.png` when a visual record is
 useful. Filter out the CDN cert console errors noted above.
