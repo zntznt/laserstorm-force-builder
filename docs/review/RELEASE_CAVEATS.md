@@ -53,6 +53,10 @@ The exact steps are in [REVIEW_SEQUENCE.md](REVIEW_SEQUENCE.md).
 
 ## Put in the release notes
 
+- **Fewer printed pages.** A battle group without units and notes no longer gets a page that
+  says "No units". The overview still lists it, and the others keep their number or letter.
+  An untouched new army goes from 4 pages to 1. Whoever used that page to write on can add a
+  note to the group.
 - **Imported lists may show other points than before.** An import now uses the
   sender's units, not yours of the same name. Lists you already have don't change.
 - **Lists that an older version already altered can't be repaired.** The original
@@ -86,9 +90,6 @@ changed.
 - **First steps.** Nothing in the app explains unit, task force, army, or links
   to the guide.
 - **After a reload** the app opens an empty Unit Builder, not the list you were on.
-- **Empty battle groups print a page each**, with only a heading and "No units". A new
-  army has three groups, so this is common. The overview page lists them anyway, and
-  empty army groups are already skipped. Should these be too?
 - **`1.500` means 1.5**, in every browser and in the version on `main`. As a
   points target it becomes 1, and the old target is replaced. The app can't know
   whether 1500 was meant, so nothing was changed.
