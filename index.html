@@ -376,6 +376,10 @@ label .trait-edit-btn{margin-left:6px}
 .stat-dice{font-size:12px;color:var(--text-muted);font-weight:700;flex-shrink:0}
 .stand-stats-grid .stat-block{background:var(--surface-page);border-color:var(--border-default)}
 .stand-stats-grid .stat-block input[type=number],.stand-stats-grid .stat-block select{background:var(--surface-card);border-color:var(--border-subtle)}
+/* Firefox always draws arrows in number fields, and here they covered the digits.
+   Chrome shows them only on hover. The arrow keys work either way. */
+#page-builder input[type=number]{-moz-appearance:textfield}
+.stand-stats-grid input[type=number]{padding-left:1px;padding-right:1px}
 .stand-stats-grid .stat-label{color:var(--text-muted)}
 .stand-stats-grid .stat-sfx,.stand-stats-grid .stat-dice{color:var(--text-dim)}
 .cp-tag b{color:var(--text-secondary);font-weight:bold}
@@ -1024,7 +1028,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
     </div>
     <div class="form-group" style="margin-bottom:16px">
       <label>Points Limit <span style="font-size:10px;color:#8b949e;font-weight:normal">(optional)</span></label>
-      <input type="number" id="tf-points-limit" min="0" step="5" placeholder="e.g. 500" style="width:140px">
+      <input type="number" id="tf-points-limit" min="0" step="5" placeholder="e.g. 500" style="width:140px" oninput="clearFieldErr('tf-points-limit')"><span class="field-error" id="tf-points-limit-err"></span>
     </div>
     <div class="form-group" style="margin-bottom:16px">
       <label>Description <span style="font-size:10px;color:#8b949e;font-weight:normal">(optional)</span></label>
@@ -1207,7 +1211,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
       </div>
       <div class="form-group">
         <label>Points Limit <span style="font-size:10px;color:#8b949e;font-weight:normal">(optional)</span></label>
-        <input type="number" id="army-points-limit" min="0" step="50" placeholder="e.g. 1500" style="width:100px">
+        <input type="number" id="army-points-limit" min="0" step="50" placeholder="e.g. 1500" style="width:100px" oninput="clearFieldErr('army-points-limit')"><span class="field-error" id="army-points-limit-err"></span>
       </div>
     </div>
     <div class="form-group" style="margin-bottom:12px">
@@ -1279,6 +1283,17 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
   </div>
 </div>
 
+<!-- ===== ARMY: MOVE UNIT TO ANOTHER BG MODAL ===== -->
+<div id="modal-move-entry" class="modal-bg">
+  <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
+    <div class="modal-header"><span id="move-title">Move Unit</span> <button class="modal-close" aria-label="Close" onclick="closeModal('modal-move-entry')"><i aria-hidden="true" class="fa-solid fa-xmark"></i></button></div>
+    <div class="scrolllist" id="move-list"></div>
+    <div style="margin-top:12px;display:flex;justify-content:flex-end">
+      <button class="btn btn-secondary" onclick="closeModal('modal-move-entry')">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== FREE-PICK: ADD UNIT TO BG MODAL ===== -->
 <div id="modal-fp-unit" class="modal-bg">
   <div class="modal" role="dialog" aria-modal="true" tabindex="-1">
@@ -1324,7 +1339,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
       </div>
       <div class="form-group">
         <label>Points Budget <span style="font-size:10px;color:#8b949e;font-weight:normal">(optional)</span></label>
-        <input type="number" id="force-points-target" min="0" step="500" placeholder="e.g. 15000" style="width:100%">
+        <input type="number" id="force-points-target" min="0" step="500" placeholder="e.g. 15000" style="width:100%" oninput="clearFieldErr('force-points-target')"><span class="field-error" id="force-points-target-err"></span>
       </div>
     </div>
     <div class="form-group" style="margin-bottom:16px">
@@ -1484,7 +1499,8 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
         </div>
         <div class="form-group" style="flex:0 0 80px">
           <label>Cost (pts)</label>
-          <input type="number" id="ct-cost" value="1" min="-5" max="20" step="0.5" style="width:100%">
+          <input type="text" id="ct-cost" value="1" style="width:100%" oninput="clearFieldErr('ct-cost')">
+          <span class="field-error" id="ct-cost-err"></span>
         </div>
       </div>
       <div class="form-group" style="margin-bottom:12px">
@@ -1516,7 +1532,7 @@ html{overflow-anchor:none}   /* else a banner shown at load is scrolled out of s
         </div>
         <div id="ct-stackcap-row" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border-subtle)">
           <label>Stack cap <span style="color:var(--text-faint);font-size:10px;text-transform:none;letter-spacing:0">(optional)</span></label>
-          <input type="number" id="ct-stackcap" min="2" step="1" placeholder="Unlimited" style="width:120px">
+          <input type="number" id="ct-stackcap" min="2" step="1" placeholder="Unlimited" style="width:120px" oninput="clearFieldErr('ct-stackcap')"><span class="field-error" id="ct-stackcap-err"></span>
         </div>
       </div>
       <div id="ct-unit-trait-row" style="background:var(--surface-raised);border:1px solid var(--border-default);border-radius:6px;padding:10px 14px;margin-bottom:16px">
@@ -1877,7 +1893,11 @@ function migrateCustomUnit(u) {
 }
 // ── Undo stack ───────────────────────────────────────────────────────────
 const _UNDO_LIMIT = 30;
+// {json, trait, was, other}: the data before a change; the edit, if it was one of a trait; what
+// json can't hold of the units in it (see _traitWas). If another tab made that version, other
+// has the steps it never knew of.
 const _undoStack = [];
+let _storedStep;   // the latest step that other tabs can know of: the last one when this tab wrote to storage
 
 const _EMPTY_STATE = JSON.stringify({schemaVersion:SCHEMA_VERSION,customUnits:[],customFactions:[],customTraits:[],customTFTypes:[],customTacticalAssets:[],taskForces:[],armies:[],expeditionaryForces:[],tfTemplates:[]});
 
@@ -1933,7 +1953,7 @@ function _diskIsNewer() {
 function _store(json) {
   _unsavedJSON = json;
   if (!_diskIsNewer()) {
-    try { localStorage.setItem("ls_army_builder", json); _diskJSON = json; _unsavedJSON = null; } catch (e) {}
+    try { localStorage.setItem("ls_army_builder", json); _diskJSON = json; _unsavedJSON = null; _storedStep = _undoStack.at(-1); } catch (e) {}
   }
   _storeFailed = _unsavedJSON !== null;
   _showUnsavedNotice();
@@ -1959,7 +1979,10 @@ function _showUnsavedNotice() {
 function useThisVersion() {
   if (_unsavedJSON === null) return;
   const other = localStorage.getItem("ls_army_builder");
-  if (other !== null) { _undoStack.push(other); _updateUndoBtn(); }
+  if (other !== null) {
+    _undoStack.push({ json:other, other:_undoStack.slice(_undoStack.lastIndexOf(_storedStep)+1) });
+    _updateUndoBtn();
+  }
   _diskJSON = other;
   _store(_unsavedJSON);
 }
@@ -1969,10 +1992,11 @@ function saveState() {
   _calcPtsCache = null;
   _slotAssignedMap = null;
   const prev = _unsavedJSON || _diskJSON || _EMPTY_STATE;
-  _undoStack.push(prev);
+  _undoStack.push({ json:prev, was:_libraryWas });
   if (_undoStack.length > _UNDO_LIMIT) _undoStack.shift();
   _updateUndoBtn();
   _store(JSON.stringify(state));
+  _libraryWas = _readWas();
   const _bm = _loadBackupMeta();
   _bm.saves = (_bm.saves || 0) + 1;
   _saveBackupMeta(_bm);
@@ -1984,16 +2008,21 @@ function undoState() {
   _calcPtsCache = null;
   _slotAssignedMap = null;
   if (!_undoStack.length) return;
-  const prev = _undoStack.pop();
-  const undoesRestore = _beforeRestore && _beforeRestore.step === prev;
+  const step = _undoStack.pop(), prev = step.json;
+  if (step === _storedStep) _storedStep = _undoStack.at(-1);
+  const undoesRestore = _beforeRestore && _beforeRestore.step === step;
   const record = undoesRestore ? _beforeRestore.record : _loadBackupMeta();
   if(undoesRestore) _beforeRestore = null;
   let saved;
   try { saved = _cleanBundle(JSON.parse(prev)); }   // before writing: never store what we can't read
   catch (e) { _updateUndoBtn(); showToast("That change can't be undone."); return; }
   _store(prev);
+  const { customUnits, customTraits } = state;
   _DATA_KEYS.forEach(k => { state[k] = saved[k] || []; });
   _migrateState();
+  _giveWas(step.was);
+  // From another tab's version the next undo leads back into this tab's own past
+  _syncBuilder(customUnits, customTraits, step, step.other && _undoStack.at(-1));
   _saveBackupMeta(Object.assign({}, record, { saves:(record.saves||0)+(undoesRestore ? 0 : 1) }));   // an undo is a change too
   _updateUndoBtn();
   _rerenderCurrentPage();
@@ -2168,7 +2197,30 @@ function discardRescue() {
 // Bring loaded or imported data up to the current shape. Every step only
 // touches data that still has the legacy shape, so it is safe to run on
 // every load, and on an imported file before comparing it with your data.
+// Records of one list that share an id. The app never makes such data, but a file
+// edited by hand can hold it. "used" is the one that references to the id find.
+const _ID_LISTS = { customUnits:["units","custom_"], customFactions:["factions","fac_"], customTraits:["traits",""], customTFTypes:["task force types","ctft_"],
+  customTacticalAssets:["assets",""], taskForces:["task forces","tf_"], armies:["armies","army_"], expeditionaryForces:["forces","ef_"], tfTemplates:["templates","tft_"] };
+function _idTwins(data) {
+  return Object.entries(_ID_LISTS).flatMap(([key,[what,prefix]]) => {
+    const byId = new Map();
+    // Units and traits are looked up in maps, where the last one wins; the rest with find()
+    const list = (data[key]||[]).filter(x=>x.id);
+    (key==="customUnits" || key==="customTraits" ? list.slice().reverse() : list).forEach(x=>{ if(!byId.has(x.id)) byId.set(x.id,x); });
+    return list.filter(x=>byId.get(x.id)!==x).map(other=>({ what, prefix, other, used:byId.get(other.id) }));
+  });
+}
+const _twinsHTML = twins => twins.map(t=>`two ${t.what} with the same id: <strong>${esc(t.used.name)}</strong> and <strong>${esc(t.other.name)}</strong>`).join("; ");
 function _migrateState(data=state) {
+  _idTwins(data).forEach(t=>{ t.other.id = t.prefix+uid(); });
+  // Nothing refers to groups and entries by id, but their buttons do. Ids made by
+  // version 1.0.0 could repeat, very rarely, when many entries were made at once.
+  const separate = (list, prefix) => { const seen = new Set(); list.forEach(x=>{ if(!x.id || seen.has(x.id)) x.id = prefix+uid(); seen.add(x.id); }); };
+  (data.armies||[]).forEach(a => {
+    separate(a.battleGroups||[], "bg_");
+    separate((a.battleGroups||[]).flatMap(bg=>bg.entries||[]), "e_");
+  });
+  (data.expeditionaryForces||[]).forEach(f => separate(f.armyGroups||[], "ag_"));
   // Migration: convert legacy faction string → reqs array
   (data.customTraits||[]).forEach(t => { if(!t.reqs) t.reqs = t.faction ? [{type:"faction",vals:[t.faction]}] : []; });
   // Migrate old terror/transport traits on custom units
@@ -2936,6 +2988,7 @@ function showPage(p) {
   if(left < strip.scrollLeft) strip.scrollLeft = left;
   else if(right > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = right - strip.clientWidth;
   if(!wasOpen) window.scrollTo(0,0);
+  if(p==="builder") rebuildFactionSelect();   // an import may have brought one
   if(p==="library") renderLibrary();
   if(p==="factions") {
     currentFactionId = null;
@@ -3354,11 +3407,13 @@ function _parseImportDataText(){
     _wrongKind(payload.kind,"data-import-msg"); return;
   }
   if(payload.kind==="full"){
+    const twins = _idTwins(d);
     html = `<strong>Full backup</strong> detected - `+
       `${nu} unit(s), ${nf} faction(s), ${nt} trait(s), ${(d.customTFTypes||[]).length} task force type(s), ${(d.customTacticalAssets||[]).length} asset(s), `+
       `${(d.taskForces||[]).length} task force(s), ${(d.armies||[]).length} army(ies), ${(d.expeditionaryForces||[]).length} force(s).<br>`+
       (payload.exportedAt && !isNaN(new Date(payload.exportedAt)) ? `Made on ${esc(new Date(payload.exportedAt).toLocaleString())}.<br>` : "")+
       `You have now: ${state.customUnits.length} unit(s), ${state.customFactions.length} faction(s), ${state.taskForces.length} task force(s), ${state.armies.length} army(ies), ${state.expeditionaryForces.length} force(s).<br>`+
+      (twins.length ? `This backup has ${_twinsHTML(twins)}. Lists will use the first one named, as before; the other is kept as a separate item.<br>` : "")+
       `<span style="color:#ff7b72;font-weight:bold">Importing will REPLACE all of your current data.</span> You can undo it until you reload or close the page.`;
     if(ib) ib.innerHTML = '<i aria-hidden="true" class="fa-solid fa-triangle-exclamation"></i> Replace all data';
   } else if(payload.kind==="faction"){
@@ -3400,7 +3455,11 @@ function doImport(){
     }
   }
   try {
-    if(payload.kind==="full") _atomicImport(()=>importFull(payload.data, payload.exportedAt));
+    if(payload.kind==="full") {
+      const { customUnits, customTraits } = state;
+      _atomicImport(()=>importFull(payload.data, payload.exportedAt));
+      _syncBuilder(customUnits, customTraits, null, _undoStack.at(-1));
+    }
     else if(payload.kind==="selection") _atomicImport(()=>importSelection(payload.data));
     else _atomicImport(()=>importFaction(payload.data));
     document.getElementById("data-import-msg").focus();   // the button just used is disabled or gone
@@ -3511,6 +3570,11 @@ function _readExport(raw, msgId){
     _dataMsg(msgId,"error","This doesn't look like a LaserStorm export - missing required fields."); return null;
   }
   payload.data = _cleanBundle(payload.data);
+  // Your own backup is never refused: its preview says what will be told apart
+  const twins = payload.kind==="full" ? [] : _idTwins(payload.data);
+  if(twins.length){
+    _dataMsg(msgId,"error",`This file has ${_twinsHTML(twins)}. The app can't tell which one its lists mean. Nothing was imported.`); return null;
+  }
   return payload;
 }
 const _KIND = { army:["an army","Armies"], taskforce:["a task force","Task Forces"], force:["an expeditionary force","Expeditionary Forces"],
@@ -3529,9 +3593,9 @@ function safeImportId(id){ return typeof id==="string" && /^[A-Za-z0-9_.:-]{1,64
 // they render, so restoring memory alone would leave the bad save on disk.
 function _atomicImport(fn){
   _importNotes = [];
-  const snapshot = JSON.stringify(state), history = _undoStack.slice();
+  const snapshot = JSON.stringify(state), history = _undoStack.slice(), was = _libraryWas;
   const stored = ["ls_army_builder", _BACKUP_KEY].map(k=>[k, localStorage.getItem(k)]);
-  const unsaved = _unsavedJSON, disk = _diskJSON;
+  const unsaved = _unsavedJSON, disk = _diskJSON, storedStep = _storedStep;
   _storeFailed = false;
   try {
     const result = fn();
@@ -3540,6 +3604,7 @@ function _atomicImport(fn){
   }
   catch(e){
     Object.assign(state, JSON.parse(snapshot));
+    _giveWas(was);
     _unitIdCache=null; _calcPtsCache=null; _slotAssignedMap=null;
     _undoStack.splice(0, _undoStack.length, ...history);
     _updateUndoBtn();
@@ -3547,7 +3612,7 @@ function _atomicImport(fn){
     const changed = stored.filter(([k,v])=>localStorage.getItem(k)!==v);
     changed.forEach(([k])=>localStorage.removeItem(k));
     changed.forEach(([k,v])=>{ if(v!==null) localStorage.setItem(k,v); });
-    _diskJSON = disk; _unsavedJSON = unsaved;
+    _diskJSON = disk; _unsavedJSON = unsaved; _storedStep = storedStep;
     _showUnsavedNotice();
     try { _rerenderCurrentPage(); } catch(_) {}   // the importer may have drawn what was just rolled back
     throw e;
@@ -3939,6 +4004,8 @@ function closeModal(id) {
   const [closed] = _dialogs.splice(i, 1);
   _syncDialogs();
   _returnFocus(closed.from);
+  // The second click of a double click would land on whatever was under the dialog
+  addEventListener("click", e=>{ if(e.detail>1) { e.preventDefault(); e.stopPropagation(); } }, { capture:true, once:true });
 }
 // Everything but the top dialog is inert: no clicks, no Tab, no screen reader.
 function _syncDialogs() {
@@ -4012,14 +4079,34 @@ function setEditMode(unit) {
 let _builderClean = null;      // the form as last opened, saved or reset
 let _classDefaults = null;     // what the class itself filled in
 let _builderClass = "inf";     // class before the select changed
-let _formId = 0;               // one per unit worked on; a class change stays with it
+let _formId = "";              // one per unit worked on; a class change stays with it
 let _keptUnits = [];           // {unit, editing, formId, why}, latest last
+// A trait on a unit can have its own cost or text. Editing the trait replaces them,
+// so each remembers what it was, for the undo of that edit: Map from the entry to
+// {edit, was}. A copy has to take that along, also when a unit is set aside.
+const _traitWas = new WeakMap();
+const _traitLists = u => [u.standTraits||[], ...(u.weapons||[]).map(w=>w.traits||[])];
+const _likeTrait = (copy, t) => { if(_traitWas.has(t)) _traitWas.set(copy, _traitWas.get(t)); return copy; };
+// The library is read anew from text by an undo, which has none of that: each step
+// keeps it by the entry's place, for copies made of a unit afterwards.
+let _libraryWas;   // as of the last save
+const _eachEntry = f => state.customUnits.forEach(u=>_traitLists(u).forEach((l,i)=>l.forEach((t,j)=>f(t, [u.id,i,j].join()))));
+function _readWas() { const was = new Map(); _eachEntry((t,at)=>{ if(_traitWas.has(t)) was.set(at, _traitWas.get(t)); }); return was; }
+function _giveWas(was) { _libraryWas = was; if(was) _eachEntry((t,at)=>{ if(was.has(at)) _traitWas.set(t, was.get(at)); }); }
+// Which weapon of the library's unit one in the form is. Its place in the form
+// doesn't tell: weapons before it can be removed. A new weapon has none.
+const _weaponAt = new WeakMap();
 // Read with the class the form was filled for: the select may already show the
 // next one, and the class decides the smallest size.
-const _builderKey = () => JSON.stringify(gatherBuilderUnit(_builderClass));
+const _builderKey = () => JSON.stringify({ ...gatherBuilderUnit(_builderClass), allowedRoles:0 });   // roles follow from the rest
 const _classPart = () => { const { name, description, faction, class:c, allowedRoles, ...rest } = gatherBuilderUnit(_builderClass); return JSON.stringify(rest); };
 const _builderDirty = () => _builderClean !== null && _builderKey() !== _builderClean;
-function _keptEntry(why) { return { unit:gatherBuilderUnit(_builderClass), editing:editingUnitId, formId:_formId, why }; }
+function _keptEntry(why) {
+  const unit = gatherBuilderUnit(_builderClass), sel = document.getElementById("b-faction");
+  unit.faction = sel.value || sel.dataset.gone || "";
+  unit.weapons.forEach((w,i)=>_weaponAt.set(w, _weaponAt.get(builderWeapons[i])));
+  return { unit, editing:editingUnitId, formId:_formId, why };
+}
 function _keepUnit(why) { _keptUnits.push(_keptEntry(why)); _showKeptUnit(); }
 function _showKeptUnit() {
   const kept = _keptUnits.at(-1), more = _keptUnits.length-1;
@@ -4032,7 +4119,8 @@ function bringBackUnit() {
   const { unit, editing, formId } = _keptUnits.pop();
   // To the far end, so pressing the button again walks through all of them
   // - unless it is only what a class change left of this same unit.
-  const leftover = formId===_formId && _classPart()===_classDefaults;
+  const form = _keptEntry().unit;
+  const leftover = formId===_formId && _classPart()===_classDefaults && ["name","description","faction"].every(k=>form[k]===unit[k]);
   if(_builderDirty() && !leftover) _keptUnits.unshift(_keptEntry(n=>`You brought back another unit. Not saved yet: ${n}.`));
   _fillBuilder(Object.assign({}, unit, { name:unit.name==="Unnamed Unit" ? "" : unit.name }));
   setEditMode(state.customUnits.find(u=>u.id===editing) || null);
@@ -4044,32 +4132,105 @@ function bringBackUnit() {
 // After a save: what the same unit left behind along the way is settled, and an
 // older draft of it may come back only as a new unit, never over this version.
 function _builderSaved(id) {
+  delete document.getElementById("b-faction").dataset.gone;
+  builderWeapons.forEach((w,i)=>_weaponAt.set(w, i));
   _builderClean = _builderKey();
   _keptUnits = _keptUnits.filter(k=>k.formId !== _formId);
   _keptUnits.forEach(k=>{ if(k.editing === id) k.editing = null; });
   _showKeptUnit();
+}
+// The library was replaced under the open form: undo, a restored backup, another tab. Without
+// this, Update Unit would save the replaced version over the one that came back.
+// undone: the step an undo took back. made: the step this change can be undone with.
+function _syncBuilder(oldUnits, oldTraits, undone, made) {
+  const clean = !_builderDirty(), json = JSON.stringify;
+  const pair = id => [oldUnits, state.customUnits].map(l=>l.find(u=>u.id===id));
+  // All but the traits. Roles are worked out again on every save.
+  const rest = u => json({ ...u, allowedRoles:0, standTraits:0, weapons:(u.weapons||[]).map(w=>({ ...w, traits:0 })) });
+  const pricesOf = step => JSON.parse(step.json).customTraits||[];
+  // A trait of a unit under other list prices: its own cost stays
+  const priced = (t, from, to) => {
+    const o = from.find(o=>traitNameEq(o.name,t[0])), n = o && to.find(n=>n.id===o.id);
+    return !n || json(o)===json(n) ? t : [n.name, t[1]===(o.cost||0) ? n.cost||0 : t[1], n.description, ...t.slice(3)];
+  };
+  // One trait of a unit, as it should be now. was/now: the same list in the library, before and after. i: its place in the list.
+  const renew = (t, was, now, i) => {
+    const before = undone && _traitWas.get(t);
+    if(before && before.edit===(undone.trait||undone)) return _likeTrait(t.length>3 ? [...[0,1,2].map(i=>before.was[i]), ...t.slice(3)] : before.was.slice(), before.was);
+    if(undone?.trait && was && now?.length===was.length) {   // not changed by the user: the library knows
+      const same = o => o && json(o.slice(0,3))===json(t.slice(0,3)), at = same(was[i]) ? i : was.findIndex(same);
+      if(at>=0) return _likeTrait([...now[at].slice(0,3), ...t.slice(3)], t);
+    }
+    // Another tab's version: first without the edits it never had
+    let own = t, list = oldTraits;
+    for(let step; (step = undone?.other?.find(s=>s.trait && s.trait===_traitWas.get(own)?.edit)); list = pricesOf(step)) own = _traitWas.get(own).was;
+    let next = priced(own, list, state.customTraits);
+    if(next===t) return t;
+    next = _likeTrait([...next.slice(0,3), ...t.slice(3)], t);   // a count chosen since stays
+    // Where the next undo leads: known if that step changed this trait, else worked out from its prices
+    const edit = made && (made.trait||made);
+    if(edit && _traitWas.get(t)?.edit!==edit) _traitWas.set(next, { edit, was:_likeTrait(priced(t, oldTraits, pricesOf(made)).slice(), t) });
+    return next;
+  };
+  const lists = (u, id) => {
+    const [was, now] = pair(id).map(u=>u && _traitLists(u));
+    return _traitLists(u).map((list,i)=>{
+      const at = i ? _weaponAt.get(u.weapons[i-1])+1 : 0;   // the stand's come first
+      return list.map((t,j)=>renew(t, was?.[at], now?.[at], j));
+    });
+  };
+  const put = (u, lists) => { u.standTraits = lists[0]; (u.weapons||[]).forEach((w,i)=>{ w.traits = lists[i+1]; }); };
+  // Can unsaved work on this unit go on, without undoing more than the user asked for?
+  const follows = id => {
+    const [was, now] = pair(id);
+    if(!was || !now || rest(was)!==rest(now)) return false;
+    return undone?.trait ? json(_traitLists(was).map(l=>l.length))===json(_traitLists(now).map(l=>l.length))
+      : json(_traitLists(was).map(l=>l.map(t=>renew(t))))===json(_traitLists(now));
+  };
+  _keptUnits.forEach(k=>{
+    put(k.unit, lists(k.unit, k.editing));
+    if(k.editing && !follows(k.editing)) k.editing = null;   // may come back only as a new unit, as after a save
+  });
+  const form = { standTraits:currentBuilderTraits, weapons:builderWeapons }, before = json(builderWeapons);
+  put(form, lists(form, editingUnitId));
+  currentBuilderTraits = form.standTraits;
+  document.getElementById("b-traits-display").innerHTML = traitTipHTML(currentBuilderTraits, allStandTraits())||"None";
+  if(json(builderWeapons)!==before) renderWeaponRows();   // someone may be typing in one
+  rebuildFactionSelect();
+  calculateBuilder();
+  if(clean) _builderClean = _builderKey();
+  if(!editingUnitId) return;
+  const [was, unit] = pair(editingUnitId);
+  if(!unit) { setEditMode(null); _builderClean = ""; return; }   // the form is the only copy now
+  // Without unsaved work the form shows the library's unit, whatever has changed it
+  if(clean ? was && rest(was)===rest(unit) && json(_traitLists(form))===json(_traitLists(unit)) : follows(editingUnitId)) return;
+  if(!clean) { _keepUnit(n=>`This unit was changed in the library. Not saved: ${n}.`); _keptUnits.at(-1).editing = null; }
+  _fillBuilder(unit);
+  if(document.getElementById("modal-traits").classList.contains("open")) closeTraitModal();   // it shows the old unit's
+  _formId = uid();
+  _builderClean = _builderKey();
+  setEditMode(unit);
 }
 function resetBuilder() {
   if(_builderDirty()) _keepUnit(n=>`The form was cleared. Not saved: ${n}.`);
   document.getElementById("b-name").value = "";
   document.getElementById("b-description").value = "";
   document.getElementById("b-class").value = "inf";
-  document.getElementById("b-faction").value = "";
-  builderFactionPrev = "";
+  rebuildFactionSelect("");
   builderMobilityPrev = "";
   builderSelectedRole = "unit";
   currentBuilderTraits = [];
   builderWeapons = [];
   setEditMode(null);
   _applyClass();
-  _formId++;
+  _formId = uid();
   _builderClean = _builderKey();
 }
 
 function onClassChange() {
   const lost = _classPart() !== _classDefaults;
   if(lost) _keepUnit(n=>`Changing the class cleared the stats, traits and weapons of ${n}.`);
-  const untouched = !lost && !_builderDirty();
+  const untouched = !lost && !editingUnitId && !_builderDirty();
   _applyClass();
   if(untouched) _builderClean = _builderKey();
 }
@@ -4238,7 +4399,8 @@ function refreshTraitPickerList() {
 
       const nameEl = document.createElement("div");
       nameEl.className = "trait-row-name";
-      const costStr = val[1]===0 ? "free" : (val[1]>0?"+":"")+val[1]+" pts";
+      const own = curTraits.find(t=>traitNameEq(t[0],val[0])), cost = own ? own[1]||0 : val[1];   // a unit from a file may have its own
+      const costStr = cost===0 ? "free" : (cost>0?"+":"")+cost+" pts";
       const utBadge = traitIsUnitTrait(val) ? `<span style="font-size:9px;background:#3949ab22;color:#9fa8da;border:1px solid #3949ab55;border-radius:8px;padding:0 4px;margin-left:4px;vertical-align:middle;font-weight:normal">Unit</span>` : "";
       nameEl.innerHTML = esc(val[0]) + `<span class="trait-cost">${costStr}</span>` + utBadge;
       info.appendChild(nameEl);
@@ -4302,16 +4464,19 @@ function stepperDecr(key, max) {
   applyTraitsLive();
 }
 
-function openTraitPicker(target, wIdx) {
-  traitPickerTarget = target;
-  traitPickerWeaponIdx = wIdx;
+function _countPicked() {
+  const stand = traitPickerTarget==="stand";
+  const allT = stand ? allStandTraits() : allWeaponTraits();
   traitPickerStepperCounts = {};
-  const allT = target==="stand" ? allStandTraits() : allWeaponTraits();
-  const curT = target==="stand" ? currentBuilderTraits : (builderWeapons[wIdx]?.traits||[]);
-  curT.forEach(t => {
+  (stand ? currentBuilderTraits : builderWeapons[traitPickerWeaponIdx]?.traits||[]).forEach(t => {
     const k = findTraitEntry(allT, t[0])?.[0];
     if(k && traitIsStackable(allT[k])) traitPickerStepperCounts[k] = traitCount(t);
   });
+}
+function openTraitPicker(target, wIdx) {
+  traitPickerTarget = target;
+  traitPickerWeaponIdx = wIdx;
+  _countPicked();
   document.getElementById("trait-modal-title").textContent = target==="stand" ? "Stand Traits" : `Weapon ${wIdx+1} Traits`;
   const searchEl = document.getElementById("trait-picker-search");
   if(searchEl) searchEl.value = "";
@@ -4340,13 +4505,15 @@ function applyTraitsLive() {
   });
   toDrop.forEach(key => { checkedKeys.delete(key); traitPickerStepperCounts[key] = 0; });
 
-  const selected = Object.entries(traits).filter(([key,val]) => checkedKeys.has(key) && !traitIsStackable(val)).map(([,val]) => val);
+  // A unit from a file may have its own cost for a trait: picking another one mustn't change it
+  const priced = val => { const own = (current||[]).find(t=>traitNameEq(t[0],val[0])); return own ? _likeTrait([val[0],own[1],...val.slice(2)], own) : val; };
+  const selected = Object.entries(traits).filter(([key,val]) => checkedKeys.has(key) && !traitIsStackable(val)).map(([,val]) => priced(val));
   const removed = new Set([...checkboxes].filter(cb=>!cb.checked).map(cb=>cb.value));
   selected.push(...(current||[]).filter(t=>!findTraitEntry(traits,t[0]) && !removed.has("?"+t[0])));
   Object.entries(traits).forEach(([key,val]) => {
     if(!traitIsStackable(val)) return;
     const count = traitPickerStepperCounts[key]||0;
-    if(count>0 && checkedKeys.has(key)) selected.push([val[0],val[1],val[2],count]);
+    if(count>0 && checkedKeys.has(key)) { const t = priced(val); selected.push(_likeTrait([...t.slice(0,3),count], t)); }
   });
   if(traitPickerTarget==="stand") {
     currentBuilderTraits = selected;
@@ -4767,7 +4934,7 @@ function rebuildFactionSelect(selectValue) {
   if(!sel) return;
   // Default to keeping the current selection - rebuilding while a unit is on
   // the builder must not silently reset its faction to "No Faction".
-  if(selectValue === undefined) selectValue = sel.value;
+  if(selectValue === undefined) selectValue = sel.value || sel.dataset.gone || "";
   const builtins = [
     {v:"standard",l:"Standard"},{v:"precursor",l:"Precursor"},
     {v:"soulless",l:"Soulless"},{v:"swarm",l:"Swarm"},{v:"warrior",l:"Warrior"}
@@ -4777,7 +4944,8 @@ function rebuildFactionSelect(selectValue) {
     + (state.customFactions||[]).map(f=>`<option value="${f.id}">${esc(f.name)}</option>`).join("")
   ;
   sel.value = selectValue;
-  if(sel.value !== selectValue) sel.value = "";   // selected faction was deleted
+  if(sel.value !== selectValue) { sel.value = ""; sel.dataset.gone = selectValue; }   // deleted: an undo may bring it back
+  else delete sel.dataset.gone;
   builderFactionPrev = sel.value;
 }
 
@@ -4815,6 +4983,7 @@ function pruneTraits(traitArr, traitPool, faction, cls, mobility) {
 function onFactionSelectChange() {
   const sel = document.getElementById("b-faction");
   const newFaction = sel.value;
+  delete sel.dataset.gone;
   builderFactionPrev = newFaction;
   const cls      = document.getElementById("b-class")?.value || "";
   const mobility = document.getElementById("b-mobility")?.value || "";
@@ -5084,7 +5253,7 @@ function setCustomTraitReqPills(reqs) {
 
 function openCustomTraitModal() {
   editingCustomTraitId = null;
-  clearFieldErr("ct-name");
+  clearFieldErr("ct-name"); clearFieldErr("ct-cost"); clearFieldErr("ct-stackcap");
   document.getElementById("ct-name").value = "";
   document.getElementById("ct-cost").value = "1";
   document.getElementById("ct-type").value = "stand";
@@ -5122,15 +5291,18 @@ function updateReqTraitDropdown() {
 function toggleStackCap() {
   const on = document.getElementById("ct-stackable").checked;
   document.getElementById("ct-stackcap-row").style.display = on ? "" : "none";
-  if(!on) document.getElementById("ct-stackcap").value = "";
+  if(!on) { document.getElementById("ct-stackcap").value = ""; clearFieldErr("ct-stackcap"); }
 }
 
 function editCustomTrait(id) {
   const t = (state.customTraits||[]).find(t=>t.id===id);
   if(!t) return;
   editingCustomTraitId = id;
+  _editedTrait = JSON.stringify(t);
+  modalMsg("custom-trait-msg", "");
   document.getElementById("ct-name").value = t.name;
-  document.getElementById("ct-cost").value = t.cost;
+  document.getElementById("ct-cost").value = t.cost||0;
+  clearFieldErr("ct-name"); clearFieldErr("ct-cost"); clearFieldErr("ct-stackcap");
   // Traits for both can come from a shared file; the form offers it only for those
   const typeEl = document.getElementById("ct-type");
   if(t.type==="both" && ![...typeEl.options].some(o=>o.value==="both")) typeEl.add(new Option("Stand and Weapon","both"));
@@ -5154,7 +5326,7 @@ function editCustomTrait(id) {
 
 function cancelEditCustomTrait() {
   editingCustomTraitId = null;
-  clearFieldErr("ct-name");
+  clearFieldErr("ct-name"); clearFieldErr("ct-cost"); clearFieldErr("ct-stackcap");
   document.getElementById("ct-name").value = "";
   document.getElementById("ct-cost").value = "1";
   document.getElementById("ct-type").value = "stand";
@@ -5197,7 +5369,15 @@ function renderCustomTraitList() {
     + `</div>`;
 }
 
+let _editedTrait = null;   // the trait in the editor, as it was when opened
 function saveCustomTrait() {
+  const current = editingCustomTraitId && state.customTraits.find(t=>t.id===editingCustomTraitId);
+  if(editingCustomTraitId && JSON.stringify(current)!==_editedTrait) {
+    renderCustomTraitList();
+    modalMsg("custom-trait-msg", current ? "Not saved: this trait was changed in the meantime. Press Edit on it again to start from the new version."
+      : "Not saved: this trait was deleted in the meantime. Press Cancel to start a new one.");
+    return;
+  }
   const name = document.getElementById("ct-name").value.trim();
   if(!name) { showFieldErr("ct-name","Enter a trait name."); return; }
   // Traits are referenced by name everywhere, so a duplicate name would make
@@ -5206,7 +5386,13 @@ function saveCustomTrait() {
     findTraitEntry(STAND_TRAITS, name) || findTraitEntry(WEAPON_TRAITS, name) ||
     (state.customTraits||[]).some(t => t.id!==editingCustomTraitId && traitNameEq(t.name, name));
   if(clash) { showFieldErr("ct-name","A trait with this name already exists."); return; }
-  const cost = parseFloat(document.getElementById("ct-cost").value)||0;
+  // A text field: a number field turns 0,5 into 5 or 0.5, depending on the browser's language
+  const costText = document.getElementById("ct-cost").value.trim();
+  const saved = current?.cost;
+  const untouched = Number.isFinite(saved) && costText===String(saved);   // one from a file can read 1e-7
+  if(costText && !untouched && !/^[+-]?(\d+\.?\d*|\.\d+)$/.test(costText)) { showFieldErr("ct-cost","Enter a number with a dot, like 0.5."); return; }
+  if(_unreadable("ct-stackcap")) return;
+  const cost = parseFloat(costText)||0;
   const type = document.getElementById("ct-type").value;
   const description = document.getElementById("ct-description").value.trim();
   const reqs = getCustomTraitReqs();
@@ -5216,27 +5402,43 @@ function saveCustomTrait() {
   const stackCapRaw = parseInt(document.getElementById("ct-stackcap").value);
   const stackCap = (stackable && stackCapRaw >= 2) ? stackCapRaw : null;
   const unitTrait = type !== "weapon" && document.getElementById("ct-unit-trait").checked;
+  const edit = {};   // stands for this edit in its undo step
   if(editingCustomTraitId) {
+    const clean = !_builderDirty();
     const idx = state.customTraits.findIndex(t=>t.id===editingCustomTraitId);
     if(idx !== -1) {
       const oldName = state.customTraits[idx].name;
       state.customTraits[idx] = {id:editingCustomTraitId, name, cost, description, faction, type, reqs, stackable, stackCap, unitTrait};
       // Propagate the rename AND the new cost/description into the trait
-      // tuples embedded in saved units, then refresh each affected unit's
+      // tuples embedded in saved units (a unit from a file may have its own
+      // cost: that goes only if this one was changed), then refresh each affected unit's
       // allowedRoles snapshot (requirements may have changed too).
-      const touch = t => { if(traitNameEq(t[0],oldName) || traitNameEq(t[0],name)) { t[0]=name; t[1]=cost; t[2]=description; return true; } return false; };
+      const touch = t => {
+        if(!traitNameEq(t[0],oldName) && !traitNameEq(t[0],name)) return false;
+        if(_traitWas.get(t)?.edit===edit) return true;   // two units saved from one form share it
+        _traitWas.set(t, { edit, was:_likeTrait(t.slice(), t) });
+        t[0]=name; t[2]=description;
+        if(cost!==(saved||0)) t[1]=cost;
+        return true;
+      };
+      // Units that aren't saved first, as copies: they can share entries with the saved ones
+      const touched = list => (list||[]).map(t => { const c = _likeTrait(t.slice(), t); touch(c); return c; });
+      currentBuilderTraits = touched(currentBuilderTraits);
+      builderWeapons.forEach(w => { w.traits = touched(w.traits); });
+      _keptUnits.forEach(({ unit:u }) => {
+        u.standTraits = touched(u.standTraits);
+        (u.weapons||[]).forEach(w => { w.traits = touched(w.traits); });
+      });
       state.customUnits.forEach(u => {
         let hit = false;
         (u.standTraits||[]).forEach(t => { if(touch(t)) hit = true; });
         (u.weapons||[]).forEach(w => { (w.traits||[]).forEach(t => { if(touch(t)) hit = true; }); });
         if(hit) u.allowedRoles = computeAllowedRoles(u);
       });
-      // ...and the unit open in the builder, which isn't saved yet
-      currentBuilderTraits = currentBuilderTraits.map(t => { const c = t.slice(); touch(c); return c; });
-      builderWeapons.forEach(w => { w.traits = (w.traits||[]).map(t => { const c = t.slice(); touch(c); return c; }); });
       document.getElementById("b-traits-display").innerHTML = traitTipHTML(currentBuilderTraits, allStandTraits());
       renderWeaponRows();
       calculateBuilder();
+      if(clean) _builderClean = _builderKey();   // the saved unit got the same change
     }
     editingCustomTraitId = null;
     document.getElementById("ct-save-btn").textContent = "Create";
@@ -5246,8 +5448,9 @@ function saveCustomTrait() {
     state.customTraits.push({id:uid(), name, cost, description, faction, type, reqs, stackable, stackCap, unitTrait});
   }
   saveState();
+  _undoStack.at(-1).trait = edit;
   renderCustomTraitList();
-  clearFieldErr("ct-name");
+  clearFieldErr("ct-name"); clearFieldErr("ct-cost"); clearFieldErr("ct-stackcap");
   document.getElementById("ct-name").value = "";
   document.getElementById("ct-cost").value = "1";
   document.getElementById("ct-type").value = "stand";
@@ -5259,6 +5462,7 @@ function saveCustomTrait() {
   updateReqTraitDropdown();
   document.querySelectorAll("#ct-reqs-container .req-pill").forEach(p=>p.classList.remove("req-pill-on"));
   if(document.getElementById("modal-traits").classList.contains("open")) {
+    _countPicked();   // it may be stackable now
     refreshTraitPickerList();
   }
 }
@@ -5612,7 +5816,8 @@ function deleteCustomUnit(id) {
 function cloneUnit(id) {
   const src = unitById(id);
   if (!src) return;
-  const clone = JSON.parse(JSON.stringify(src));
+  const clone = JSON.parse(JSON.stringify(src)), from = _traitLists(src);
+  _traitLists(clone).forEach((l,i)=>l.forEach((t,j)=>_likeTrait(t, from[i][j])));   // it paid the same before an edit
   clone.id = "custom_" + uid();
   clone.builtIn = false;
   // Clones are priced by the calculator - keeping a built-in's hand-tuned
@@ -5633,7 +5838,7 @@ function editUnit(id) {
   if(_builderDirty()) _keepUnit(n=>`You opened another unit. Not saved: ${n}.`);
   _fillBuilder(unit);
   setEditMode(unit);
-  _formId++;
+  _formId = uid();
   _builderClean = _builderKey();
   showPage("builder");
 }
@@ -5641,8 +5846,7 @@ function _fillBuilder(unit) {
   document.getElementById("b-name").value = unit.name;
   document.getElementById("b-description").value = unit.description || "";
   document.getElementById("b-class").value = unit.class;
-  document.getElementById("b-faction").value = unit.faction||"";
-  builderFactionPrev = unit.faction||"";
+  rebuildFactionSelect(unit.faction||"");   // it may have come with the unit, from a file or another tab
   _applyClass();
   if(unit.customSize) {
     const sizeEl = document.getElementById("b-unit-size");
@@ -5657,7 +5861,11 @@ function _fillBuilder(unit) {
   builderSelectedRole = "unit";
   currentBuilderTraits = (unit.standTraits||[]).slice();
   document.getElementById("b-traits-display").innerHTML = traitTipHTML(currentBuilderTraits, allStandTraits())||"None";
-  builderWeapons = (unit.weapons||[]).map(w=>({...w, traits:(w.traits||[]).slice()}));
+  builderWeapons = (unit.weapons||[]).map((w,i)=>{
+    const copy = {...w, traits:(w.traits||[]).slice()};
+    _weaponAt.set(copy, _weaponAt.has(w) ? _weaponAt.get(w) : i);   // one that was set aside knows
+    return copy;
+  });
   renderWeaponRows();
   calculateBuilder();
 }
@@ -6546,7 +6754,7 @@ function openNewTFModal(fromTemplate) {
   document.getElementById("tf-commander").value = "";
   document.getElementById("tf-notes").value = "";
   document.getElementById("tf-points-limit").value = tmpl?.pointsLimit || "";
-  clearFieldErr("tf-new-name"); clearFieldErr("tf-commander");
+  clearFieldErr("tf-new-name"); clearFieldErr("tf-commander"); clearFieldErr("tf-points-limit");
   const titleEl = document.getElementById("modal-tf-title");
   if(tmpl) {
     titleEl.innerHTML = `New Task Force <span style="font-size:11px;color:var(--accent-light);font-family:var(--font-body);font-weight:normal;letter-spacing:0;text-transform:none;margin-left:6px"><i aria-hidden="true" class="fa-solid fa-layer-group"></i> from "${esc(tmpl.name)}"</span>`;
@@ -6567,7 +6775,7 @@ function openEditTFModal(id) {
   document.getElementById("tf-commander").value = tf.commander || "";
   document.getElementById("tf-notes").value = tf.notes || "";
   document.getElementById("tf-points-limit").value = tf.pointsLimit || "";
-  clearFieldErr("tf-new-name"); clearFieldErr("tf-commander");
+  clearFieldErr("tf-new-name"); clearFieldErr("tf-commander"); clearFieldErr("tf-points-limit");
   document.getElementById("modal-tf-title").textContent = "Edit Task Force";
   document.getElementById("tf-modal-submit").textContent = "Save Changes";
   _populateTFTypeSelect(document.getElementById("tf-type"), tf.tfType || "infantry");
@@ -6608,6 +6816,13 @@ function modalMsg(id, html) {
   _announceHTML(html);
 }
 
+// Text a number field can't read arrives as "", which would remove a saved limit.
+function _unreadable(id) {
+  if(!document.getElementById(id).validity.badInput) return false;
+  showFieldErr(id,"Enter a whole number, or leave it empty.");
+  return true;
+}
+
 function createTaskForce() {
   const name = document.getElementById("tf-new-name").value.trim();
   const commander = document.getElementById("tf-commander").value.trim();
@@ -6615,6 +6830,7 @@ function createTaskForce() {
   if(!name)      { showFieldErr("tf-new-name","Task Force name is required."); invalid=true; }
   if(!commander) { showFieldErr("tf-commander","Task Force Commander name is required."); invalid=true; }
   if(invalid) { if(!name) document.getElementById("tf-new-name").focus(); return; }
+  if(_unreadable("tf-points-limit")) return;
   const tfType = document.getElementById("tf-type").value;
   const faction = document.getElementById("tf-faction").value;
   const notes = document.getElementById("tf-notes").value.trim();
@@ -8368,7 +8584,8 @@ function renderArmyDetail() {
               : "";
             const actions = `${offFacStrip}<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${stepper}<span style="font-size:10px;color:var(--text-muted)">${pts} pts</span>${fpMechBtn}</span>
-              <button class="trait-edit-btn" style="border-color:#8b000066;color:#ef5350;background:#2a0a0a" onclick="removeFPEntry('${army.id}','${bg.id}','${e.id}')">Remove</button>
+              <span style="display:flex;gap:4px">${bgList.length>1 ? `<button class="trait-edit-btn" onclick="openMoveEntry('${army.id}','${bg.id}','${e.id}')" title="Move to another battle group">Move</button>` : ""}
+              <button class="trait-edit-btn" style="border-color:#8b000066;color:#ef5350;background:#2a0a0a" onclick="removeFPEntry('${army.id}','${bg.id}','${e.id}')">Remove</button></span>
             </div>`;
             if (fpTU) return mechPairCardHTML(u, fpTU, mechanizedCount(u, fpTU, e.unitType), actions, e.unitType||"unit");
             return unitCardHTML(u, actions, e.unitType||"unit");
@@ -8397,7 +8614,8 @@ function renderArmyDetail() {
               : "";
             const actions = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
               <span style="font-size:10px;color:var(--text-muted);display:flex;align-items:center;gap:8px">${stepper}${entryPointValue(e)} pts</span>
-              <button class="trait-edit-btn" style="border-color:#8b000066;color:#ef5350;background:#2a0a0a" onclick="removeFromBG('${army.id}','${bg.id}','${e.id}')">Remove</button>
+              <span style="display:flex;gap:4px">${bgList.length>1 ? `<button class="trait-edit-btn" onclick="openMoveEntry('${army.id}','${bg.id}','${e.id}')" title="Move to another battle group">Move</button>` : ""}
+              <button class="trait-edit-btn" style="border-color:#8b000066;color:#ef5350;background:#2a0a0a" onclick="removeFromBG('${army.id}','${bg.id}','${e.id}')">Remove</button></span>
             </div>`;
             if (slotTU) return mechPairCardHTML(unit, slotTU, mechanizedCount(unit, slotTU, slot.unitType), actions, slot.unitType||"unit", {tfBadge});
             return unitCardHTML(unit, actions, slot.unitType || "unit", {tfBadge});
@@ -9380,7 +9598,7 @@ function openNewArmyModal() {
   document.getElementById("army-type-lock-note").style.display = "none";
   document.getElementById("army-bg-mode").value = "custom";
   document.getElementById("army-notes").value = "";
-  clearFieldErr("army-new-name");
+  clearFieldErr("army-new-name"); clearFieldErr("army-points-limit");
   modalMsg("army-modal-msg", "");
   _refreshArmyFactionSelect();
   openModal("modal-army");
@@ -9390,7 +9608,8 @@ function setArmyPtsLimit(armyId, rawVal) {
   const army = state.armies.find(a => a.id === armyId);
   if (!army) return;
   const n = parseInt(rawVal, 10);
-  army.pointsLimit = (!isNaN(n) && n > 0) ? n : null;
+  // Text the browser can't read also arrives as "": keep the saved target then.
+  if (!document.getElementById("army-pts-target").validity.badInput) army.pointsLimit = (!isNaN(n) && n > 0) ? n : null;
   saveState();
   _afterPress(()=>{ renderArmyList(); renderArmyDetail(); }, document.getElementById("army-pts-target"));
 }
@@ -9422,7 +9641,7 @@ function openEditArmyModal(id) {
   document.getElementById("army-type-lock-note").style.display = "block";
   document.getElementById("army-bg-mode").value = army.bgIconMode || "custom";
   document.getElementById("army-notes").value = army.notes || "";
-  clearFieldErr("army-new-name");
+  clearFieldErr("army-new-name"); clearFieldErr("army-points-limit");
   modalMsg("army-modal-msg", "");
   openModal("modal-army");
 }
@@ -9440,6 +9659,7 @@ function saveArmy() {
   modalMsg("army-modal-msg", "");
   const name = document.getElementById("army-new-name").value.trim();
   if(!name) { showFieldErr("army-new-name","Enter an army name."); return; }
+  if(_unreadable("army-points-limit")) return;
   const factionRaw = document.getElementById("army-faction").value;
   const faction = (factionRaw && factionRaw !== "any") ? factionRaw : null;
   const bgCount = parseInt(document.getElementById("army-bg-count").value) || 3;
@@ -9618,7 +9838,6 @@ function _renderBGUnitList() {
   const list = document.getElementById("bg-unit-list");
   const countEl = document.getElementById("bg-unit-count");
   if(!army||!bg) return;
-  const inThisBG = new Set((bg.entries||[]).map(e=>e.slotId));
   const tfs = (army.taskForceIds||[]).map(id=>state.taskForces.find(t=>t.id===id)).filter(Boolean);
   if(!tfs.length) { list.innerHTML=`<div class="empty">This army has no task forces yet. Close this and use Add Task Force under Task Force Pool.</div>`; if(countEl) countEl.textContent=""; return; }
   let selectable = 0, totalSlots = 0;
@@ -9630,16 +9849,15 @@ function _renderBGUnitList() {
       const unit = unitById(slot.unitId);
       if(!unit) return "";
       totalSlots++;
-      const inThis = inThisBG.has(slot.id);
+      const here = (bg.entries||[]).find(e=>e.slotId===slot.id)?.qty || 0;
       const remaining = slotRemainingQty(army, slot);
       const assigned = slot.quantity - remaining;
-      const unavailable = inThis || remaining === 0;
+      const unavailable = remaining === 0;
       if(!unavailable) selectable++;
       if(unavailable && !bgUnitShowUnavailable) return "";
       const sel = bgUnitSelectedItems.has(slot.id);
-      const note = inThis ? " &bull; already in this group"
-                 : remaining === 0 ? " &bull; fully assigned"
-                 : assigned > 0 ? ` &bull; <span style="color:#66bb6a">${remaining} of ${slot.quantity} left</span>`
+      const note = remaining === 0 ? (here ? " &bull; already in this group" : " &bull; fully assigned")
+                 : assigned > 0 ? ` &bull; <span style="color:#66bb6a">${remaining} of ${slot.quantity} left</span>${here ? ` &bull; ${here} already here` : ""}`
                  : "";
       const addQtyHint = (!unavailable && remaining > 1) ? ` <span style="color:#8b949e">(adds ${remaining})</span>` : "";
       return `<div ${unavailable?'aria-disabled="true"':`role="button" tabindex="0" aria-pressed="${sel}"`} class="list-row" style="${sel?"border-color:#007eff;background:#0d1e36":unavailable?"opacity:.4;cursor:default":""}" onclick="${unavailable?"":"toggleBGUnitItem('"+slot.id+"')"}">
@@ -9674,14 +9892,22 @@ function toggleBGUnitItem(slotId) {
   _renderBGUnitList();
 }
 
+// Puts all that is still free of a stack into the group, on top of what it has there.
+function _assignRest(army, bg, tfId, slot) {
+  const rest = slotRemainingQty(army, slot);
+  if(rest <= 0) return;
+  if(!bg.entries) bg.entries=[];
+  const here = bg.entries.find(e=>e.slotId===slot.id);
+  if(here) here.qty = (here.qty||0) + rest;
+  else bg.entries.push({id:"bge_"+uid(), tfId, slotId:slot.id, qty:rest});
+}
+
 function confirmAddToBG() {
   if(!bgUnitSelectedItems.size) { closeModal("modal-army-bg-unit"); return; }
   const army = state.armies.find(a=>a.id===bgUnitTargetArmyId);
   const bg = army?.battleGroups?.find(b=>b.id===bgUnitTargetBgId);
   if(!army||!bg) return;
   bgUnitSelectedItems.forEach(slotId => {
-    // already an entry for this slot in this group? adjust it with the +/− stepper instead
-    if((bg.entries||[]).some(e=>e.slotId===slotId)) return;
     let tfId = null, slot = null;
     for(const tid of army.taskForceIds) {
       const tf = state.taskForces.find(t=>t.id===tid);
@@ -9689,10 +9915,7 @@ function confirmAddToBG() {
       if(s) { tfId=tid; slot=s; break; }
     }
     if(!tfId || !slot) return;
-    const remaining = slotRemainingQty(army, slot);
-    if(remaining <= 0) return;
-    if(!bg.entries) bg.entries=[];
-    bg.entries.push({id:"bge_"+uid(), tfId, slotId, qty:remaining});
+    _assignRest(army, bg, tfId, slot);
   });
   saveState();
   closeModal("modal-army-bg-unit");
@@ -9723,6 +9946,42 @@ function removeFromBG(armyId, bgId, entryId) {
   renderArmyDetail();
   _announce(`Removed ${(unitById((state.taskForces.find(t=>t.id===gone?.tfId)?.units||[]).find(x=>x.id===gone?.slotId)?.unitId)||{}).name||"unit"}`);
   _focusEntry(bgId, at);
+}
+
+const _entryQty = e => e.qty || (e.slotId ? 0 : 1);
+const _entryName = e => (unitById(e.slotId ? entrySlot(e)?.unitId : e.unitId)||{}).name || "unit";
+// The entry a moved one would join: the same stack, or the same unit riding the same transport.
+const _sameEntry = (bg, e) => (bg.entries||[]).find(o => e.slotId ? o.slotId===e.slotId
+  : o.unitId===e.unitId && (o.unitType||"unit")===(e.unitType||"unit") && (o.transport||null)===(e.transport||null));
+function openMoveEntry(armyId, bgId, entryId) {
+  const army = state.armies.find(a=>a.id===armyId);
+  const e = army?.battleGroups?.find(b=>b.id===bgId)?.entries?.find(x=>x.id===entryId);
+  if(!e) return;
+  document.getElementById("move-title").textContent = `Move ${_entryName(e)} ×${_entryQty(e)}`;
+  document.getElementById("move-list").innerHTML = army.battleGroups.slice(0, army.bgCount||3).filter(b=>b.id!==bgId).map(b => {
+    const same = _sameEntry(b, e), n = bgUnitCount(b);
+    return `<div role="button" tabindex="0" class="list-row" onclick="moveEntry('${armyId}','${bgId}','${entryId}','${b.id}')">
+      <div style="min-width:0">
+        <div style="font-weight:bold;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.name)}</div>
+        <div style="font-size:11px;color:#8b949e">${n} unit${n!==1?"s":""} &bull; ${bgPoints(b)} pts${same ? ` &bull; joins the ×${_entryQty(same)} already there` : ""}</div>
+      </div>
+    </div>`;
+  }).join("");
+  openModal("modal-move-entry");
+}
+function moveEntry(armyId, fromId, entryId, toId) {
+  closeModal("modal-move-entry");
+  const army = state.armies.find(a=>a.id===armyId);
+  const [from, to] = [fromId, toId].map(id=>army?.battleGroups?.find(b=>b.id===id));
+  const at = (from?.entries||[]).findIndex(e=>e.id===entryId);
+  if(!to || at < 0) { showToast("Not moved: the army was changed in the meantime."); return; }
+  const [e] = from.entries.splice(at, 1), same = _sameEntry(to, e);
+  if(same) same.qty = _entryQty(same) + _entryQty(e);
+  else (to.entries ||= []).push(e);
+  saveState();
+  renderArmyDetail();
+  showToast(`Moved ${_entryName(e)} ×${_entryQty(e)} to ${to.name}`);
+  _focusEntry(fromId, at);
 }
 
 function clearBG(armyId, bgId) {
@@ -9787,13 +10046,7 @@ function confirmAddTFToBG() {
   const bg = army?.battleGroups?.find(b=>b.id===bgTFTargetBgId);
   const tf = state.taskForces.find(t=>t.id===bgTFSelectedId);
   if(!army||!bg||!tf) return;
-  (tf.units||[]).forEach(slot => {
-    if((bg.entries||[]).some(e=>e.slotId===slot.id)) return;
-    const remaining = slotRemainingQty(army, slot);
-    if(remaining <= 0) return;
-    if(!bg.entries) bg.entries=[];
-    bg.entries.push({id:"bge_"+uid(), tfId:tf.id, slotId:slot.id, qty:remaining});
-  });
+  (tf.units||[]).forEach(slot => _assignRest(army, bg, tf.id, slot));
   saveState();
   closeModal("modal-army-bg-tf");
   renderArmyDetail();
@@ -10382,7 +10635,7 @@ function openNewForceModal() {
   document.getElementById("force-ag-count").value = "3";
   document.getElementById("force-points-target").value = "";
   document.getElementById("force-description").value = "";
-  clearFieldErr("force-new-name");
+  clearFieldErr("force-new-name"); clearFieldErr("force-points-target");
   modalMsg("force-modal-msg","");
   openModal("modal-force");
 }
@@ -10397,7 +10650,7 @@ function openEditForceModal(id) {
   document.getElementById("force-ag-count").value = String(force.agCount||3);
   document.getElementById("force-points-target").value = force.pointsTarget||"";
   document.getElementById("force-description").value = force.description||"";
-  clearFieldErr("force-new-name");
+  clearFieldErr("force-new-name"); clearFieldErr("force-points-target");
   modalMsg("force-modal-msg","");
   openModal("modal-force");
 }
@@ -10406,6 +10659,7 @@ function saveForce() {
   modalMsg("force-modal-msg","");
   const name = document.getElementById("force-new-name").value.trim();
   if(!name) { showFieldErr("force-new-name","Enter a force name."); return; }
+  if(_unreadable("force-points-target")) return;
   const agCount = parseInt(document.getElementById("force-ag-count").value)||3;
   const pointsTarget = parseInt(document.getElementById("force-points-target").value)||null;
   const description = document.getElementById("force-description").value.trim();
@@ -10634,7 +10888,7 @@ document.querySelectorAll(".modal-bg").forEach(mb=>{
 
 // A control used by keyboard (detail 0) keeps focus when its click redraws it.
 document.addEventListener("click", function(e) {
-  const el = e.detail===0 && e.target.closest("[onclick],input[id]");
+  const el = e.detail===0 && e.target.closest("[onclick]:not(.skip-link),input[id]");   // the skip link moves focus itself
   if(el) _returnFocus(el);
 }, true);
 
@@ -10642,6 +10896,18 @@ document.addEventListener("click", function(e) {
 document.addEventListener("mousedown", function(e) {
   const pop = document.getElementById("lib-quick-add-popover");
   if(pop && pop.style.display !== "none" && !pop.contains(e.target)) closeLibQuickAddPopover();
+});
+
+// Firefox lets letters, commas and spaces into a number field, then reports the
+// field as empty. Chrome refuses most of them as they are typed; do the same.
+// Chrome itself is left alone: it reads numbers as it always did.
+if (navigator.vendor !== "Google Inc.") document.addEventListener("beforeinput", e => {
+  const el = e.target;
+  if (el.type !== "number" || !e.data) return;
+  const data = e.data.replace(/[^\d.eE+-]/g, "");
+  if (data === e.data) return;
+  e.preventDefault();
+  if (data) document.execCommand("insertText", false, data);   // the rest of a paste
 });
 
 window.addEventListener("beforeunload", function(e) { if(_unsavedJSON || _builderDirty() || _keptUnits.length) { e.preventDefault(); e.returnValue = ""; } });
@@ -10653,7 +10919,9 @@ window.addEventListener("storage", function(e) {
   if(_unsavedJSON) { _showUnsavedNotice(); return; }   // keep both: this tab's changes stay in memory only
   if(!_diskIsNewer()) return;                          // a late event; this tab already has it
   if(localStorage.getItem("ls_army_builder") === _uncopiedRaw) return;   // the damaged save, already dealt with
+  const { customUnits, customTraits } = state;
   loadState();
+  _syncBuilder(customUnits, customTraits);
   document.getElementById("import-notes-undo").style.display = "none";   // no longer true
   _undoStack.length = 0;
   _updateUndoBtn();

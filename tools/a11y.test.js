@@ -35,7 +35,7 @@ const DIALOGS = {
   export: `exportArmy('army_1')`, 'import army': `openImportArmyModal()`, 'import task force': `openImportTFModal()`, 'import force': `openImportForceModal()`, compare: `openCompareArmiesModal('army_1')`,
   'stand traits': `openTraitPicker('stand')`, 'weapon traits': `editUnit('custom_1'); openTraitPicker('weapon',0)`, 'save template': `openSaveTFTemplateModal('tf_1')`, templates: `openTFTemplatesModal()`, 'new task force': `openNewTFModal()`,
   'task force types': `openCustomTFTypeModal()`, 'add unit': `showPage('taskforces'); selectTF('tf_1'); openAddUnitModal('tf_1','core'); addUnitSelectedId='std_reg_inf'; renderAddUnitList()`, asset: `openAssetPickerModal('tf_1')`, assets: `openCustomAssetsModal()`,
-  'new army': `openNewArmyModal()`, 'add task force': `openAddTFModal('army_1')`, 'add to group': `openArmyBGUnitModal('army_1','bg_1')`, 'add whole task force': `openBGTFModal('army_1','bg_1')`, 'free pick': `openFPBGUnitModal('army_2','bg_2')`,
+  'new army': `openNewArmyModal()`, 'add task force': `openAddTFModal('army_1')`, 'add to group': `openArmyBGUnitModal('army_1','bg_1')`, 'add whole task force': `openBGTFModal('army_1','bg_1')`, 'move unit': `openMoveEntry('army_2','bg_2','fpe_1')`, 'free pick': `openFPBGUnitModal('army_2','bg_2')`,
   'new force': `openNewForceModal()`, 'add army': `openAddArmyEFModal('ef_1','ag_1')`, 'group description': `openEditAGDescModal('ef_1','ag_1')`, 'group notes': `openBGNotesModal('army_1','bg_1')`, print: `openPrintModal('army','army_1')`,
   transport: `showPage('taskforces'); selectTF('tf_1'); openTransportPickerTF('tf_1','slot_1')`, faction: `openFactionModal()`, trait: `openCustomTraitModal(); document.querySelectorAll('.req-pill').forEach(p=>p.click())`,
 };
@@ -187,6 +187,7 @@ test('pages have a way past the navigation, a main area and headings', async () 
   await page.keyboard.press('Tab');
   assert.match(await page.evaluate(() => document.activeElement.textContent), /skip/i);
   await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);   // like a person: focus must still be there a moment later
   await page.keyboard.press('Tab');
   assert.ok(await page.evaluate(() => !!document.activeElement.closest('main .page.active')));
   for (const p of ['builder', 'library', 'factions', 'taskforces', 'armies', 'forces', 'data']) {
@@ -237,11 +238,11 @@ test('the first click after typing in a field on the page is not lost', async ()
 });
 test('a delete that is not confirmed gets its icon and name back', async () => {
   await open(1200, 900, rich());
-  await page.evaluate(() => { openTFTemplatesModal(); const real = confirmBtn; confirmBtn = (b, a) => real(b, a, 150); });
+  await page.evaluate(() => { openTFTemplatesModal(); const real = confirmBtn; confirmBtn = (b, a) => real(b, a, 1200); });   // long enough for a busy machine
   const bin = page.locator('#modal-tf-templates [onclick*="confirmBtn"]').first(), before = await bin.innerHTML();
   await bin.click();
   assert.match(await bin.evaluate(e => e.getAttribute('aria-label') || e.textContent), /confirm.*delete/i);
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(1500);
   assert.equal(await bin.innerHTML(), before);
   assert.match(await bin.evaluate(e => e.getAttribute('aria-label') || e.title), /delete.*Block/i);
 });

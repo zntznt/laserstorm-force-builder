@@ -289,7 +289,8 @@ them with the tabs, and for the selected group:
   directly (free-pick army).
 - **Add Task Force** (task-force armies) adds all units from a task force at once.
 - **Description** adds notes; **Clear** empties the group.
-- Adjust each entry's **quantity**, or **Remove** it.
+- Adjust each entry's **quantity**, **Move** it to another group with its quantity and
+  transport, or **Remove** it.
 
 Click a group's symbol to change it. Use **Show All** to see every group at once.
 
